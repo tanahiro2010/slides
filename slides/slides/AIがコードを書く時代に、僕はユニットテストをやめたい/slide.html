@@ -1,0 +1,1694 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap">
+<title>AIがコードを書く時代に、僕はユニットテストをやめたい</title>
+<meta name="description" content="〜 形式検証によるソフトウェア品質保証の再考 〜">
+<meta name="author" content="田中博悠 / tanahiro2010">
+<meta name="generator" content="ippon-slides">
+<style>:root {
+  --slide-bg: #000;
+  --slide-fg: #fff;
+  --slide-accent: #ff6a00;
+  --slide-accent-2: #ff6a00;
+  --slide-muted: #8a8a8a;
+  --slide-code-bg: #0d0d0d;
+  --slide-border: rgba(255, 255, 255, 0.12);
+  --slide-font: -apple-system, 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  /* macOS には凸版文久見出しゴシックが入っている。ない環境では本文フォントに落ちる */
+  --slide-display-font: 'Toppan Bunkyu Midashi Gothic', '凸版文久見出しゴシック', var(--slide-font);
+  --slide-mono: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* 1280x720 で 16px。画面の短い辺に合わせて rem ごと拡大縮小する */
+html {
+  font-size: max(16px, min(1.25vw, 2.223vh));
+  touch-action: manipulation;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+body {
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  font-family: var(--slide-font);
+  overflow: hidden;
+}
+#deck {
+  position: fixed;
+  inset: 0;
+}
+
+/* ---------- slide ---------- */
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6vh 9vw;
+  box-sizing: border-box;
+  overflow: auto;
+  /* 日本語を文節で改行する（Chrome 119+） */
+  word-break: auto-phrase;
+}
+.slide pre {
+  word-break: normal;
+}
+.slide.active {
+  display: flex;
+  animation: slide-in 0.25s ease;
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.slide > :first-child {
+  margin-top: 0;
+}
+
+.slide h1 {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(2.2rem, 5vw, 3.6rem) * var(--slide-size, 1));
+  line-height: 1.15;
+  margin: 0 0 1.5rem;
+}
+.slide h2 {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(1.8rem, 4vw, 2.6rem) * var(--slide-size, 1));
+  line-height: 1.2;
+  margin: 0 0 2.2rem;
+}
+.slide h3 {
+  font-size: calc(clamp(1.4rem, 3vw, 1.9rem) * var(--slide-size, 1));
+  margin: 0 0 1rem;
+}
+.slide p,
+.slide li {
+  font-size: calc(clamp(1.1rem, 2.2vw, 1.5rem) * var(--slide-size, 1));
+  line-height: 1.6;
+}
+.slide ul,
+.slide ol {
+  padding-left: 1.4em;
+  margin: 0 0 1rem;
+}
+.slide li {
+  margin: 0.35em 0;
+}
+.slide li > ul {
+  margin: 0;
+}
+.slide li li {
+  font-size: 0.85em;
+  color: var(--slide-muted);
+}
+.slide a {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+/* 太字 = アクセントカラー */
+.slide strong {
+  font-weight: 700;
+  color: var(--slide-accent-2);
+}
+.slide strong code {
+  color: inherit;
+}
+.slide .arrow {
+  color: var(--slide-muted);
+  font-family: 'Hiragino Sans', system-ui, sans-serif;
+  font-weight: 800;
+}
+.slide img {
+  max-height: 58vh;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  margin: 1rem auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.img-caption {
+  display: block;
+  text-align: center;
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--slide-muted);
+}
+
+/* `::qr::` URL の QR コード（背景色に関係なく読めるよう白地のまま） */
+.slide .qr {
+  /* 幅は figure 側で決める（SVG の素の大きさに縮まないように） */
+  width: min(calc(38vh * var(--slide-size, 1)), 100%);
+  margin: 1rem auto;
+  text-align: center;
+}
+.slide .qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+.slide .qr figcaption {
+  margin-top: 0.4rem;
+  font-family: var(--slide-mono);
+  font-size: 0.85rem;
+  color: var(--slide-muted);
+  overflow-wrap: anywhere;
+}
+
+/* `::wide::` 左右の余白を詰める */
+.slide.wide {
+  padding-left: 3vw;
+  padding-right: 3vw;
+}
+
+/* `::right::` 2 カラム */
+.slide .cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4vw;
+  align-items: start;
+  width: 100%;
+}
+.slide .cols.left-wide {
+  grid-template-columns: 1.4fr 1fr;
+}
+.slide .cols.right-wide {
+  grid-template-columns: 1fr 1.4fr;
+}
+.slide .cols.center {
+  align-items: center;
+}
+.slide .cols > * > :first-child {
+  margin-top: 0;
+}
+.slide .cols pre {
+  margin-top: 0;
+}
+
+/* `::center::` 1 枚 1 メッセージ */
+.slide.center {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.slide.center h1,
+.slide.center h2 {
+  margin-bottom: 0.4em;
+}
+.slide.center p {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(1.8rem, 4.5vw, 3.5rem) * var(--slide-size, 1));
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 0.2em 0;
+}
+.slide.center ul,
+.slide.center ol {
+  text-align: left;
+}
+.slide.center pre {
+  text-align: left;
+  max-width: 100%;
+}
+
+/* `-# ` で始まる段落は小さい注釈 */
+.slide .note,
+.slide.center p.note {
+  font-family: var(--slide-font);
+  font-weight: 400;
+  color: var(--slide-muted);
+}
+.slide .note {
+  font-size: calc(clamp(0.95rem, 1.8vw, 1.25rem) * var(--slide-size, 1));
+}
+.slide.center p.note {
+  font-size: clamp(1.2rem, 2.6vw, 2.1rem);
+}
+
+/* `::title::` 表紙 */
+.slide.title {
+  padding-bottom: 8vh;
+}
+.slide.title h1 {
+  margin-top: auto;
+  font-size: calc(clamp(2.6rem, 7vw, 5.2rem) * var(--slide-size, 1));
+  line-height: 1.2;
+}
+.slide.title p {
+  font-size: clamp(1.3rem, 2.6vw, 1.9rem);
+  font-weight: 600;
+  margin: 0.2em 0;
+}
+.slide.title p:last-child {
+  margin-top: auto;
+  font-size: clamp(1rem, 1.8vw, 1.3rem);
+  color: var(--slide-muted);
+}
+
+/* `::bg=white::` 明るい背景 */
+.slide.light {
+  --slide-fg: #1f1f1f;
+  --slide-accent-2: #e85d00;
+  --slide-muted: #777;
+  --slide-border: rgba(0, 0, 0, 0.12);
+  --slide-code-bg: #f0f0f0;
+  color: var(--slide-fg);
+}
+
+.slide blockquote {
+  border-left: 4px solid var(--slide-accent-2);
+  margin: 0 0 1rem;
+  padding: 0.2rem 0 0.2rem 1.2rem;
+  color: var(--slide-muted);
+}
+
+.slide table {
+  border-collapse: collapse;
+  font-size: calc(clamp(1rem, 2vw, 1.35rem) * var(--slide-size, 1));
+  margin: 0 auto 1rem 0;
+}
+.slide.center table {
+  margin: 0 auto;
+}
+.slide th,
+.slide td {
+  padding: 0.5em 1.2em;
+  border-bottom: 1px solid var(--slide-border);
+  text-align: left;
+}
+.slide th {
+  color: var(--slide-muted);
+  font-weight: 600;
+}
+.slide td.num,
+.slide th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- code ---------- */
+
+.slide pre {
+  position: relative;
+  font-family: var(--slide-mono);
+  font-size: calc(clamp(0.8rem, 1.35vw, 1rem) * var(--slide-size, 1));
+  background: var(--slide-code-bg);
+  border: 1px solid var(--slide-border);
+  padding: 1.2rem 1.5rem;
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 64vh;
+  line-height: 1.5;
+  margin: 0 0 1rem;
+}
+.slide pre code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.slide pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 0.5rem;
+  right: 0.8rem;
+  font-size: 0.7rem;
+  color: var(--slide-muted);
+  opacity: 0.6;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.slide :not(pre) > code {
+  font-family: var(--slide-mono);
+  background: rgba(127, 127, 127, 0.18);
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+/* ハイライト（atom-one-dark 寄り） */
+.hl-c {
+  color: #7f848e;
+  font-style: italic;
+}
+.hl-s {
+  color: #98c379;
+}
+.hl-k {
+  color: #c678dd;
+}
+.hl-n {
+  color: #d19a66;
+}
+.hl-f {
+  color: #61afef;
+}
+.hl-t {
+  color: #e5c07b;
+}
+.hl-i {
+  color: #56b6c2;
+}
+/* console */
+.hl-prompt {
+  color: var(--slide-accent-2);
+  user-select: none;
+}
+.hl-cmd {
+  color: #fff;
+  font-weight: 600;
+}
+.light .hl-cmd {
+  color: #1f1f1f;
+}
+.hl-out {
+  color: #abb2bf;
+}
+.hl-err {
+  color: #ef5350;
+  font-weight: 600;
+}
+.hl-ok {
+  color: #98c379;
+}
+/* `!! ` を付けた行は行全体を帯でハイライト */
+.hl-mark {
+  display: inline-block;
+  width: calc(100% + 3rem);
+  margin: 0 -1.5rem;
+  padding: 0 1.5rem;
+  box-sizing: border-box;
+  background: rgba(255, 106, 0, 0.16);
+  box-shadow: inset 3px 0 0 var(--slide-accent-2);
+}
+
+/* コードブロック右上のコピーボタン（deck.js が付ける） */
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0.25em 0.7em;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+.slide pre:hover .copy-btn,
+.copy-btn:focus-visible {
+  opacity: 1;
+}
+.copy-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.copy-btn.copied {
+  color: #fff;
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+  opacity: 1;
+}
+
+/* ---------- ::http:: プレイグラウンド ---------- */
+
+.slide .http {
+  border: 1px solid var(--slide-border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0 0 1rem;
+  font-size: calc(clamp(0.85rem, 1.5vw, 1.1rem) * var(--slide-size, 1));
+}
+.http-req {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.6em 0.9em;
+  background: var(--slide-code-bg);
+  border-bottom: 1px solid var(--slide-border);
+}
+.http-method {
+  font-family: var(--slide-mono);
+  font-weight: 700;
+  font-size: 0.85em;
+  padding: 0.15em 0.6em;
+  border-radius: 5px;
+  background: rgba(127, 127, 127, 0.2);
+  color: var(--slide-fg);
+  letter-spacing: 0.03em;
+}
+.http-method.m-get {
+  color: #61afef;
+}
+.http-method.m-post {
+  color: #98c379;
+}
+.http-method.m-put,
+.http-method.m-patch {
+  color: #e5c07b;
+}
+.http-method.m-delete {
+  color: #ef5350;
+}
+.http-url {
+  font-family: var(--slide-mono);
+  font-size: 0.9em;
+  color: var(--slide-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.http-send {
+  flex: none;
+  padding: 0.25em 0.9em;
+  font: inherit;
+  font-size: 0.8em;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.light .http-send {
+  color: #333;
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.18);
+}
+.http-send:hover {
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+  color: #fff;
+}
+.http-send:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.http-res {
+  padding: 0.7em 0.9em;
+}
+.http-status {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7em;
+  font-family: var(--slide-mono);
+  margin-bottom: 0.6em;
+}
+.http-code {
+  font-weight: 700;
+}
+.http-code.s-2xx {
+  color: #98c379;
+}
+.http-code.s-3xx {
+  color: #61afef;
+}
+.http-code.s-4xx {
+  color: #e5c07b;
+}
+.http-code.s-1xx,
+.http-code.s-5xx {
+  color: #ef5350;
+}
+.http-statustext {
+  color: var(--slide-fg);
+}
+.http-time {
+  margin-left: auto;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+}
+.http-errmsg {
+  color: #ef5350;
+  font-weight: 600;
+}
+.http-headers {
+  margin-bottom: 0.6em;
+}
+.http-headers summary {
+  cursor: pointer;
+  color: var(--slide-muted);
+  font-size: 0.85em;
+  user-select: none;
+}
+.http-headers table {
+  margin: 0.5em 0 0;
+  font-family: var(--slide-mono);
+  font-size: 0.8em;
+  border-collapse: collapse;
+}
+.http-headers td {
+  padding: 0.15em 0.9em 0.15em 0;
+  border: 0;
+  vertical-align: top;
+  word-break: break-all;
+}
+.http-headers .http-hk {
+  color: #56b6c2;
+  white-space: nowrap;
+}
+.http-headers .http-hv {
+  color: var(--slide-muted);
+}
+.slide .http-res pre {
+  margin: 0;
+  max-height: 42vh;
+}
+.http-msg {
+  color: var(--slide-muted);
+  font-size: 0.85em;
+  margin: 0.5em 0 0;
+}
+
+/* ---------- Spotlight / Zoom（画像・コードの拡大） ---------- */
+
+.slide pre {
+  cursor: zoom-in;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vmin;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.9);
+  cursor: zoom-out;
+  animation: zoom-fade 0.15s ease;
+}
+@keyframes zoom-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.zoom img {
+  max-width: 92vw;
+  max-height: 92vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+.zoom pre.zoom-code {
+  margin: 0;
+  max-width: 92vw;
+  max-height: 88vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 1.5rem 1.8rem;
+  font-family: var(--slide-mono);
+  font-size: clamp(1rem, 2.1vw, 1.7rem);
+  line-height: 1.6;
+  color: var(--slide-fg);
+  background: var(--slide-code-bg);
+  border: 1px solid var(--slide-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  cursor: default;
+}
+.zoom-code .zc-line {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+.zoom-code .zc-line:hover {
+  background: rgba(127, 127, 127, 0.16);
+}
+.zoom-code.dimmed .zc-line:not(.spot) {
+  opacity: 0.3;
+}
+.zoom-code .zc-line.spot {
+  background: rgba(255, 106, 0, 0.18);
+  box-shadow: inset 3px 0 0 var(--slide-accent-2);
+  opacity: 1;
+}
+
+/* ---------- chrome ---------- */
+
+#progress {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  width: 0;
+  background: var(--slide-accent);
+  transition: width 0.2s ease;
+  z-index: 10;
+}
+#counter,
+#timer,
+#hint {
+  font-family: system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+  position: fixed;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+  z-index: 10;
+}
+#counter {
+  bottom: 12px;
+  right: 18px;
+  font-size: 0.9rem;
+}
+#timer {
+  bottom: 34px;
+  right: 18px;
+  font-size: 0.95rem;
+}
+#hint {
+  bottom: 12px;
+  left: 18px;
+  font-size: 0.8rem;
+  opacity: 0.6;
+}
+:fullscreen #hint {
+  display: none;
+}
+@media (pointer: coarse) {
+  #hint {
+    display: none;
+  }
+}
+
+/* ---------- overview（o / Esc） ---------- */
+
+#overview {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: center;
+  gap: 20px;
+  padding: 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: #29292c;
+}
+body.overview #overview {
+  display: flex;
+}
+body.overview #deck,
+body.overview #progress,
+body.overview #counter,
+body.overview #timer,
+body.overview #hint,
+body.overview #presenter {
+  display: none;
+}
+.ov-item {
+  cursor: pointer;
+}
+.ov-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--slide-bg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.ov-item.current .ov-frame {
+  outline: 3px solid var(--slide-accent);
+  outline-offset: 2px;
+}
+.ov-item:hover .ov-frame {
+  border-color: var(--slide-accent);
+}
+.ov-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+#overview .slide {
+  display: flex;
+  animation: none;
+  overflow: hidden;
+}
+.ov-num {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ov-item.current .ov-num {
+  color: var(--slide-fg);
+  font-weight: 600;
+}
+
+/* ---------- presenter（p / 別ウィンドウ） ---------- */
+
+#presenter {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  box-sizing: border-box;
+  padding: 24px;
+  gap: 24px;
+  background: #1c1c1f;
+  color: #fff;
+  font-family: system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+}
+body.presenter #presenter {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+body.presenter #deck,
+body.presenter #progress,
+body.presenter #counter,
+body.presenter #timer,
+body.presenter #hint,
+body.presenter #overview {
+  display: none;
+}
+
+.pv-left {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.pv-slot:last-child {
+  opacity: 0.85;
+}
+.pv-slot:last-child .pv-frame {
+  width: 62%;
+}
+.pv-label {
+  font-size: 0.85rem;
+  color: #9a9aa0;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.pv-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--slide-bg);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
+}
+.pv-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+#presenter .slide {
+  display: flex;
+  animation: none;
+  overflow: hidden;
+}
+
+.pv-right {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.pv-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.pv-elapsed {
+  font-size: 2.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.pv-wall {
+  font-size: 1rem;
+  color: #9a9aa0;
+  font-variant-numeric: tabular-nums;
+}
+.pv-controls {
+  display: flex;
+  gap: 10px;
+}
+.pv-controls button {
+  flex: 1;
+  padding: 10px 0;
+  font-size: 1.1rem;
+  color: #fff;
+  background: #2e2e33;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pv-controls button:hover {
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+}
+.pv-notes {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
+  background: #242428;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.pv-notes .pv-empty {
+  color: #76767c;
+}
+
+/* ---------- PDF（ブラウザの印刷 → PDF に保存） ---------- */
+
+@media print {
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+  html {
+    font-size: 16px;
+  }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #deck {
+    position: static;
+  }
+  .slide {
+    display: flex !important;
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    padding: 43px 115px;
+    animation: none !important;
+    overflow: hidden;
+    break-after: page;
+    background: var(--slide-bg);
+  }
+  .slide.wide {
+    padding-left: 38px;
+    padding-right: 38px;
+  }
+  .slide.center p {
+    font-size: calc(3.5rem * var(--slide-size, 1));
+  }
+  .slide.title h1 {
+    font-size: calc(5.2rem * var(--slide-size, 1));
+  }
+  #progress,
+  #counter,
+  #timer,
+  #hint,
+  #overview,
+  #presenter,
+  .copy-btn,
+  .http-send,
+  .zoom {
+    display: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide title"><h1>AIがコードを書く時代に、僕はユニットテストをやめたい</h1><p>〜 形式検証によるソフトウェア品質保証の再考 〜</p><p>田中博悠 / tanahiro2010</p></section>
+<section class="slide"><h2>田中博悠 / tanahiro2010</h2><div class="cols"><div><ul><li>三田学園高等学校 高校一年生</li><li>Alpha+ Project にて SWEコースを受講している<ul><li>スマートグラスとか作ったり</li></ul></li><li>OSSのメンテナー<ul><li>Dupin / ccusage</li></ul></li><li>BokuchiのContributor</li></ul><p class="note">一応U18 Dev の Founder</p></div><div><p><img src="img/tanahiro_hono.jpg" alt="tanahiro2010"></p></div></div></section>
+<section class="slide"><p><img src="img/dupin-og.png" alt="Dupin"></p></section>
+<section class="slide"><h2>Dupin</h2><div class="cols center"><div><ul><li>Mac向けのランチャー <span class="arrow">→</span> ⌘Space で出る</li><li>Rust製 <span class="arrow">→</span> Electronなし</li><li>キー入力から結果表示まで 3ms未満（p95）</li><li>OSS（GPL-3.0）</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="33" height="33" viewBox="0 0 33 33" shape-rendering="crispEdges"><rect width="33" height="33" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM14 4h1v1h-1zM17 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM13 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM22 9h1v1h-1zM28 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM19 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM11 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM27 13h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM25 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM28 15h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM27 16h1v1h-1zM28 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM23 17h1v1h-1zM25 17h1v1h-1zM27 17h1v1h-1zM4 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM4 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM28 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM16 20h1v1h-1zM18 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM26 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM4 23h1v1h-1zM10 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM26 24h1v1h-1zM28 24h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM7 25h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM17 26h1v1h-1zM18 26h1v1h-1zM20 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM25 27h1v1h-1zM28 27h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM16 28h1v1h-1zM18 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1z" fill="#000"/></svg><figcaption>https://dupin.app/</figcaption></figure></div></div></section>
+<section class="slide center"><p>Under18 Developers</p></section>
+<section class="slide"><h2>Under18 Developers</h2><div class="cols center"><div><ul><li>好きなことに、年齢はいらない。</li><li>作ることが好きな人の技術コミュニティ</li><li>LT会・技術イベント / YouTube / OSS</li><li>最後にイベント宣伝あるヨ<ul><li>クリぼっち Meetup</li></ul></li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="33" height="33" viewBox="0 0 33 33" shape-rendering="crispEdges"><rect width="33" height="33" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM22 9h1v1h-1zM28 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM19 11h1v1h-1zM20 11h1v1h-1zM4 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM15 12h1v1h-1zM17 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM11 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM10 14h1v1h-1zM14 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM21 14h1v1h-1zM23 14h1v1h-1zM25 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM5 15h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM11 15h1v1h-1zM14 15h1v1h-1zM18 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM28 15h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM22 16h1v1h-1zM28 16h1v1h-1zM4 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM19 17h1v1h-1zM23 17h1v1h-1zM27 17h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM13 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM28 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM16 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM13 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM28 22h1v1h-1zM4 23h1v1h-1zM10 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM18 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM28 23h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM7 25h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM14 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM17 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM21 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM13 28h1v1h-1zM15 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM22 28h1v1h-1zM25 28h1v1h-1zM28 28h1v1h-1z" fill="#000"/></svg><figcaption>https://under18.dev/</figcaption></figure></div></div></section>
+<section class="slide center"><p>ようやく本題</p></section>
+<section class="slide"><h2>今日話すこと</h2><ul><li>作っているツール Veritas</li><li>作っていて思った「テストをやめたい」</li><li>形式検証で何ができて、何が残るか</li></ul></section>
+<section class="slide"><h2>この発表の立ち位置</h2><ul><li>形式検証の専門家ではない <span class="arrow">→</span> 作っている側</li><li>動かして確かめたものだけ、結果として話す</li><li>構想は構想と言う</li><li>結論は出さない <span class="arrow">→</span> 仮説を置く</li></ul></section>
+<section class="slide"><h2>形式検証とは</h2><ul><li>テスト <span class="arrow">→</span> 選んだ入力で動かして確かめる</li><li>形式検証 <span class="arrow">→</span> すべての入力で成り立つことを証明する</li><li>性質を数学の式で書く <span class="arrow">→</span> 証明を書く <span class="arrow">→</span> 機械が検査する</li><li>例: 「abs の結果は、いつも0以上」</li></ul></section>
+<section class="slide wide"><h2>Lean</h2><p><img src="img/lean-site.png" alt="Lean 公式サイト"></p></section>
+<section class="slide"><h2>Leanでできること</h2><ul><li>証明を書く <span class="arrow">→</span> 小さなカーネルが正しさを検査する</li><li>プログラムも書ける <span class="arrow">→</span> 書いたコードの性質を証明できる</li><li>数学 <span class="arrow">→</span> 数学ライブラリ Mathlib がある</li><li>AWSは、認可ポリシー言語 Cedar の検証に使っている</li></ul></section>
+<section class="slide"><h2>Z3とは</h2><ul><li>制約を解くソルバー（SMTソルバー）</li><li>「この条件を破る値はある？」と聞く</li><li>ある <span class="arrow">→</span> 反例を返す</li><li>Leanと違って、証明を人が書かなくていい</li></ul></section>
+<section class="slide"><h2>Veritas</h2><div class="cols"><div><ul><li>テストが何を保証しているか調べるツール</li><li>仕様とコードとテストを突き合わせる</li><li>点数は出さない <span class="arrow">→</span> 反例と証拠を出す</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="37" height="37" viewBox="0 0 37 37" shape-rendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM21 4h1v1h-1zM23 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM17 6h1v1h-1zM19 6h1v1h-1zM22 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM21 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM24 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM29 12h1v1h-1zM30 12h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM32 13h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM13 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM24 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM29 15h1v1h-1zM31 15h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM5 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM32 17h1v1h-1zM4 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM25 18h1v1h-1zM29 18h1v1h-1zM30 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM20 19h1v1h-1zM24 19h1v1h-1zM28 19h1v1h-1zM31 19h1v1h-1zM4 20h1v1h-1zM7 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM27 20h1v1h-1zM29 20h1v1h-1zM30 20h1v1h-1zM4 21h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM14 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM30 22h1v1h-1zM4 23h1v1h-1zM6 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM17 23h1v1h-1zM19 23h1v1h-1zM22 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM31 23h1v1h-1zM4 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM32 24h1v1h-1zM12 25h1v1h-1zM15 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM30 25h1v1h-1zM31 25h1v1h-1zM32 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM30 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM16 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM31 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM13 28h1v1h-1zM16 28h1v1h-1zM20 28h1v1h-1zM22 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM30 28h1v1h-1zM32 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM14 29h1v1h-1zM15 29h1v1h-1zM16 29h1v1h-1zM17 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM21 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM25 29h1v1h-1zM29 29h1v1h-1zM30 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM15 30h1v1h-1zM17 30h1v1h-1zM19 30h1v1h-1zM20 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM29 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM14 31h1v1h-1zM16 31h1v1h-1zM17 31h1v1h-1zM18 31h1v1h-1zM19 31h1v1h-1zM21 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM26 31h1v1h-1zM29 31h1v1h-1zM31 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM14 32h1v1h-1zM16 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM23 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM27 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1z" fill="#000"/></svg><figcaption>https://veritas.under18.dev/</figcaption></figure></div></div></section>
+<section class="slide"><h2>Veritasの仕組み</h2><ul><li>mutation testing <span class="arrow">→</span> コードを壊して、テストが気づくか見る</li><li>Z3 <span class="arrow">→</span> 仕様から反例を探す</li><li>Lean 4 <span class="arrow">→</span> 証明をカーネルで検査する</li><li>全部ローカルで動く</li></ul></section>
+<section class="slide"><h2>ミュータントとは</h2><ul><li>コードを、わざと少しだけ壊したもの</li><li>壊したコードでもテストが通る <span class="arrow">→</span> 生き残った</li><li>生き残り <span class="arrow">→</span> そのテストは、その壊れ方に気づけない</li><li>テストのテストをする方法</li></ul></section>
+<section class="slide"><h2>mutatorは壊し方のルール</h2><ul><li><code>&gt;</code> <span class="arrow">→</span> <code>&gt;=</code>（境界をずらす）</li><li><code>+</code> <span class="arrow">→</span> <code>-</code>（演算を入れ替える）</li><li><code>&amp;&amp;</code> <span class="arrow">→</span> <code>||</code>（条件を入れ替える）</li><li>1か所ずつ壊す <span class="arrow">→</span> ミュータントが何個もできる</li><li>Veritasは外部の mutator を使う</li></ul></section>
+<section class="slide"><h2>例: READMEとコードが食い違う</h2><ul><li>README <span class="arrow">→</span> 1000以上なら100円引き</li><li>コード <span class="arrow">→</span> <code>total &gt; 1000</code></li><li>テスト <span class="arrow">→</span> 2000と500だけ</li></ul><pre data-lang="ts"><code><span class="hl-k">export</span> <span class="hl-k">function</span> <span class="hl-f">discountAmount</span>(total: number): number {
+  <span class="hl-k">return</span> total &gt; <span class="hl-n">1000</span> ? <span class="hl-n">100</span> : <span class="hl-n">0</span>
+}</code></pre></section>
+<section class="slide"><h2>テストは通る。でも</h2><pre><code><span class="hl-prompt">$ </span><span class="hl-cmd">npx veritas run --profile standard --offline</span>
+<span class="hl-out">mutate   counts: {&quot;killed&quot;:7,&quot;survived&quot;:1}</span>
+<span class="hl-out">findings (2):</span>
+<span class="hl-out">  [confirmed medium] no test detects</span>
+<span class="hl-out">    total &gt; 1000 -&gt; total &gt;= 1000</span></code></pre><ul><li>mutant 8個のうち1個が生き残った</li><li>境界の1000を見るテストがない</li></ul></section>
+<section class="slide"><h2>Z3が反例を出す</h2><pre><code><span class="hl-prompt">$ </span><span class="hl-cmd">npx veritas prove --engine z3</span>
+<span class="hl-out">P-9c3a5e450416: counterexample_found</span>
+<span class="hl-out">  {&quot;total&quot;:&quot;1000&quot;}</span></code></pre><ul><li>仕様 <span class="arrow">→</span> <code>total &gt;= 1000</code></li><li>反例 <span class="arrow">→</span> <code>total = 1000</code></li><li><code>&gt;=</code> に直す <span class="arrow">→</span> Lean もZ3も証明が通る</li></ul></section>
+<section class="slide"><h2>判定は3つだけ</h2><ul><li>proven_within_model <span class="arrow">→</span> モデルの範囲で証明できた</li><li>counterexample_found <span class="arrow">→</span> 反例が見つかった</li><li>unknown <span class="arrow">→</span> 分からない</li><li>「たぶん大丈夫」は出さない</li></ul></section>
+<section class="slide"><h2>unknown が出た</h2><ul><li>Lean で証明しようとしたら unknown</li><li>環境の問題だと思った <span class="arrow">→</span> 違った</li><li>証明したかった主張が、偽だった</li><li><code>&gt;=</code> に直したら <span class="arrow">→</span> 証明が通った</li></ul></section>
+<section class="slide"><h2>作っていて、ふと思った</h2><ul><li>テストを検証するより</li><li>ユニットテストを置き換えた方が早いのでは？</li></ul></section>
+<section class="slide"><h2>AIはテストも書く</h2><ul><li>人間が要件を出す</li><li>AIが実装を書く</li><li>AIがテストを書く</li><li>CIで通る</li></ul></section>
+<section class="slide"><h2>それ、本当に正しい？</h2><ul><li>実装もテストも同じ解釈から生まれる</li><li>読み違えたら、読み違えたまま通る</li><li>足りないのは独立した正しさの基準</li></ul></section>
+<section class="slide"><h2>テストが通ることと、正しいこと</h2><pre data-lang="ts"><code><span class="hl-k">function</span> <span class="hl-f">myAbs</span>(x: number): number {
+  <span class="hl-k">if</span> (x === -<span class="hl-n">1</span>) <span class="hl-k">return</span> -<span class="hl-n">1</span> <span class="hl-c">// バグ</span>
+  <span class="hl-k">return</span> x &lt; <span class="hl-n">0</span> ? -x : x
+}
+
+<span class="hl-c">// 0, 1, 5, 100 だけテスト → 全部通る</span></code></pre></section>
+<section class="slide"><h2>-1を入れた瞬間</h2><pre><code><span class="hl-prompt">$ </span><span class="hl-cmd">node abs.ts</span>
+<span class="hl-out">non-negative tests: passed</span>
+<span class="hl-out">myAbs(-1) = -1 (expected 1)</span></code></pre><ul><li>非負のテストは全部通る</li><li>壊れているのは1点だけ</li></ul></section>
+<section class="slide"><h2>カバレッジは正しさじゃない</h2><ul><li>コードカバレッジ</li><li>テストケースの網羅性</li><li>仕様への適合性</li><li>数学的な正しさ</li></ul></section>
+<section class="slide"><h2>点ではなく、領域</h2><ul><li>ユニットテスト <span class="arrow">→</span> 選んだ入力の動作確認</li><li>形式検証 <span class="arrow">→</span> 領域全体で性質が成り立つ証明</li><li>例を増やす以外の道がある</li></ul></section>
+<section class="slide"><h2>すべての整数xについて</h2><pre data-lang="lean"><code>def goodAbs (x : Int) : Int :=
+  if x &lt; 0 then -x else x
+
+theorem goodAbs_eq (x : Int) :
+    goodAbs x = x.natAbs := by
+  unfold goodAbs; split &lt;;&gt; omega</code></pre><ul><li>全整数で通る</li><li>誤実装は同じ証明が通らない</li></ul></section>
+<section class="slide"><h2>証明が通らないとき</h2><ul><li>誤った abs <span class="arrow">→</span> 同じ証明が通らない</li><li>前提を1つ忘れた <span class="arrow">→</span> 証明が通らない</li><li>通らなかった証明は <code>sorryAx</code> が出る</li><li>「通った」だけを信じない</li></ul></section>
+<section class="slide"><h2>LeanとZ3</h2><ul><li>Lean <span class="arrow">→</span> 証明を書く。カーネルが機械的に検査する</li><li>Z3 <span class="arrow">→</span> 制約を解く。反例を探す</li><li>役割が違う</li></ul></section>
+<section class="slide"><h2>kernel_checked の条件</h2><ul><li>sorry がない</li><li>admit がない</li><li>native_decide がない</li><li>追加の axiom がない</li><li>1つでもあれば <span class="arrow">→</span> 検証済みと扱わない</li></ul></section>
+<section class="slide"><h2>ビジネスルールにも当てる</h2><ul><li>移動量は正</li><li>残高が足りなければ成立させない</li><li>移動後の残高は負にならない</li><li>移動の前後で総量が変わらない</li></ul></section>
+<section class="slide"><h2>ポイント移動をLeanで</h2><pre data-lang="lean"><code>def transferI (a b n : Int) : Option (Int × Int) :=
+  if 0 &lt; n ∧ n ≤ a then some (a - n, b + n) else none
+
+theorem transferI_nonneg (a b n a' b' : Int)
+    (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (h : transferI a b n = some (a', b')) :
+    0 ≤ a' ∧ 0 ≤ b' := by
+  unfold transferI at h
+  split at h &lt;;&gt; simp_all &lt;;&gt; omega</code></pre></section>
+<section class="slide"><h2>ただし純粋な関数だけ</h2><ul><li>DBへの書き込み</li><li>同時に走る2つの移動</li><li>外部APIの失敗</li></ul><p><span class="arrow">→</span> 別にモデルを作って性質を書き直す</p></section>
+<section class="slide"><h2>証明の対象はモデル</h2><ul><li>対象 <span class="arrow">→</span> 整数と真偽値の純粋な関数</li><li>範囲 <span class="arrow">→</span> 既定で -10000〜10000</li><li>証明できた <span class="arrow">→</span> この範囲のモデルで</li><li>JavaScriptの数値全体ではない</li></ul></section>
+<section class="slide"><h2>なぜ広まらないのか</h2><ul><li>形式仕様を書くコスト</li><li>証明を作るコスト</li><li>実装を変えると証明が壊れる</li><li>仕様も証明も読みにくい</li></ul></section>
+<section class="slide"><h2>そのコスト、AIで下げられない？</h2><ul><li>AIが形式仕様を作る</li><li>AIが証明を書く</li><li>検証器が確かめる</li><li>AIを信じない <span class="arrow">→</span> 出力を検証する</li></ul></section>
+<section class="slide"><h2>vericodingベンチマーク</h2><ul><li>Lean <span class="arrow">→</span> 成功率27%</li><li>Verus/Rust <span class="arrow">→</span> 44%</li><li>Dafny <span class="arrow">→</span> 82%</li><li>Dafnyは1年で68% <span class="arrow">→</span> 96%</li></ul><p class="note">Dougherty et al., arXiv 2509.22908（2025）</p></section>
+<section class="slide"><h2>提案する流れ</h2><ul><li>人間が要求を書く</li><li>AIが形式仕様を作る <span class="arrow">→</span> 人間が妥当性を確認</li><li>AIが実装と証明を作る</li><li>検証器が確認 <span class="arrow">→</span> 失敗したらAIが直す</li><li>仕様を弱めるときは人間の承認</li></ul></section>
+<section class="slide"><h2>仕様と実装のギャップ</h2><ul><li>モデルを証明しても、別に書いたJSが一致するとは限らない</li><li>Veritasのドキュメント <span class="arrow">→</span> 未達の義務として報告する</li><li>反論はここに来る</li></ul></section>
+<section class="slide"><h2>検証済みコンパイラという構想</h2><ul><li>A <span class="arrow">→</span> Leanで書いて証明して、JSにコンパイル</li><li>B <span class="arrow">→</span> JSの意味論をLeanで形式化して、JSを検証</li><li>どちらも副作用のないサブセットから</li><li>Veritasの機能ではない</li></ul></section>
+<section class="slide"><h2>先行研究 CompCert / JSCert</h2><ul><li>CompCert <span class="arrow">→</span> Coqで検証されたCコンパイラ</li><li>保証 <span class="arrow">→</span> ソースが安全なら、生成コードの振る舞いはソースの範囲</li><li>JSCert <span class="arrow">→</span> ES5をCoqで形式化（POPL 2014）</li><li>パーサーは含まない</li></ul></section>
+<section class="slide"><h2>VerifiedJS</h2><ul><li>Lean 4 で JS <span class="arrow">→</span> Wasm の検証済みコンパイラを目指す</li><li>作成 <span class="arrow">→</span> 2026年3月</li><li>最終push <span class="arrow">→</span> 2026年4月</li><li>2026年12月4日時点 <span class="arrow">→</span> Issue #1 にコメントなし</li></ul></section>
+<section class="slide"><h2>検証できても残るもの</h2><ul><li>仕様そのものの欠陥</li><li>モデルと実行環境の差</li><li>検証していない外部依存</li><li>信頼の土台（カーネル、コンパイラ）</li></ul></section>
+<section class="slide wide"><h2>発表の2日前にもらった反論</h2><p><img src="img/ubugeei.png" alt="Discordでのコメント"></p></section>
+<section class="slide"><h2>まとめ</h2><ul><li>Veritas <span class="arrow">→</span> テストが保証していることを検証するツール</li><li>置き換えは仮説 <span class="arrow">→</span> 形式化できるドメインロジックの一部</li><li>AIでコストが変わるか <span class="arrow">→</span> 今後の研究</li></ul></section>
+<section class="slide"><h2>試してみてほしい</h2><div class="cols center"><div><ul><li>Veritas <span class="arrow">→</span> <code>npx veritas run</code></li><li>テストが何を保証しているか、反例で返ってくる</li><li>置き換えは仮説 <span class="arrow">→</span> 動かしてみて、反論がほしい</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="37" height="37" viewBox="0 0 37 37" shape-rendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM21 4h1v1h-1zM23 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM17 6h1v1h-1zM19 6h1v1h-1zM22 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM18 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM21 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM23 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM24 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM29 12h1v1h-1zM30 12h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM32 13h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM13 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM24 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM29 15h1v1h-1zM31 15h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM14 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM5 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM9 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM19 17h1v1h-1zM20 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM32 17h1v1h-1zM4 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM25 18h1v1h-1zM29 18h1v1h-1zM30 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM16 19h1v1h-1zM18 19h1v1h-1zM20 19h1v1h-1zM24 19h1v1h-1zM28 19h1v1h-1zM31 19h1v1h-1zM4 20h1v1h-1zM7 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM27 20h1v1h-1zM29 20h1v1h-1zM30 20h1v1h-1zM4 21h1v1h-1zM5 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM14 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM30 22h1v1h-1zM4 23h1v1h-1zM6 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM17 23h1v1h-1zM19 23h1v1h-1zM22 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM31 23h1v1h-1zM4 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM32 24h1v1h-1zM12 25h1v1h-1zM15 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM30 25h1v1h-1zM31 25h1v1h-1zM32 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM30 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM16 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM31 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM13 28h1v1h-1zM16 28h1v1h-1zM20 28h1v1h-1zM22 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM30 28h1v1h-1zM32 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM14 29h1v1h-1zM15 29h1v1h-1zM16 29h1v1h-1zM17 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM21 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM25 29h1v1h-1zM29 29h1v1h-1zM30 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM15 30h1v1h-1zM17 30h1v1h-1zM19 30h1v1h-1zM20 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM25 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM29 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM14 31h1v1h-1zM16 31h1v1h-1zM17 31h1v1h-1zM18 31h1v1h-1zM19 31h1v1h-1zM21 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM26 31h1v1h-1zM29 31h1v1h-1zM31 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM14 32h1v1h-1zM16 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM23 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM27 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1z" fill="#000"/></svg><figcaption>https://veritas.under18.dev/</figcaption></figure></div></div></section>
+<section class="slide center" style="--slide-size:2;"><p>研究は続く。</p></section>
+<section class="slide"><h2>宣伝: クリぼっち Meetup 2026</h2><div class="cols center"><div><p><img src="img/kuribocchi.png" alt="クリぼっち Meetup 2026"></p><ul><li>2026/12/24（木）19:00〜・東京都内</li><li>参加無料・LT 枠あり</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="41" height="41" viewBox="0 0 41 41" shape-rendering="crispEdges"><rect width="41" height="41" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM15 4h1v1h-1zM17 4h1v1h-1zM18 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM28 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM33 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM28 5h1v1h-1zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM33 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM18 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM33 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM25 8h1v1h-1zM28 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM33 8h1v1h-1zM34 8h1v1h-1zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM23 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM28 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM33 10h1v1h-1zM34 10h1v1h-1zM35 10h1v1h-1zM36 10h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM16 11h1v1h-1zM17 11h1v1h-1zM19 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM26 11h1v1h-1zM28 11h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM11 12h1v1h-1zM12 12h1v1h-1zM14 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM26 12h1v1h-1zM29 12h1v1h-1zM32 12h1v1h-1zM34 12h1v1h-1zM35 12h1v1h-1zM36 12h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM15 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM23 13h1v1h-1zM25 13h1v1h-1zM27 13h1v1h-1zM32 13h1v1h-1zM33 13h1v1h-1zM34 13h1v1h-1zM35 13h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM13 14h1v1h-1zM17 14h1v1h-1zM19 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM29 14h1v1h-1zM30 14h1v1h-1zM32 14h1v1h-1zM33 14h1v1h-1zM34 14h1v1h-1zM35 14h1v1h-1zM36 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM8 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM27 15h1v1h-1zM31 15h1v1h-1zM34 15h1v1h-1zM35 15h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM25 16h1v1h-1zM27 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM36 16h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM18 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM27 17h1v1h-1zM28 17h1v1h-1zM33 17h1v1h-1zM34 17h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM21 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM25 18h1v1h-1zM26 18h1v1h-1zM30 18h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM26 19h1v1h-1zM27 19h1v1h-1zM28 19h1v1h-1zM29 19h1v1h-1zM31 19h1v1h-1zM33 19h1v1h-1zM34 19h1v1h-1zM36 19h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM28 20h1v1h-1zM29 20h1v1h-1zM30 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM33 20h1v1h-1zM5 21h1v1h-1zM8 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM26 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM34 21h1v1h-1zM36 21h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM30 22h1v1h-1zM31 22h1v1h-1zM33 22h1v1h-1zM34 22h1v1h-1zM36 22h1v1h-1zM7 23h1v1h-1zM9 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM19 23h1v1h-1zM26 23h1v1h-1zM30 23h1v1h-1zM32 23h1v1h-1zM33 23h1v1h-1zM34 23h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM22 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM29 24h1v1h-1zM31 24h1v1h-1zM33 24h1v1h-1zM36 24h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM15 25h1v1h-1zM16 25h1v1h-1zM18 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM32 25h1v1h-1zM33 25h1v1h-1zM34 25h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM15 26h1v1h-1zM16 26h1v1h-1zM18 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM27 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM30 26h1v1h-1zM31 26h1v1h-1zM34 26h1v1h-1zM35 26h1v1h-1zM36 26h1v1h-1zM4 27h1v1h-1zM8 27h1v1h-1zM11 27h1v1h-1zM14 27h1v1h-1zM19 27h1v1h-1zM21 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM31 27h1v1h-1zM32 27h1v1h-1zM34 27h1v1h-1zM35 27h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM14 28h1v1h-1zM17 28h1v1h-1zM24 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM29 28h1v1h-1zM30 28h1v1h-1zM31 28h1v1h-1zM32 28h1v1h-1zM33 28h1v1h-1zM12 29h1v1h-1zM13 29h1v1h-1zM14 29h1v1h-1zM16 29h1v1h-1zM17 29h1v1h-1zM19 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM22 29h1v1h-1zM24 29h1v1h-1zM25 29h1v1h-1zM28 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM35 29h1v1h-1zM4 30h1v1h-1zM5 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM14 30h1v1h-1zM15 30h1v1h-1zM16 30h1v1h-1zM18 30h1v1h-1zM19 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM32 30h1v1h-1zM34 30h1v1h-1zM35 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM12 31h1v1h-1zM13 31h1v1h-1zM14 31h1v1h-1zM17 31h1v1h-1zM18 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM21 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM25 31h1v1h-1zM26 31h1v1h-1zM27 31h1v1h-1zM28 31h1v1h-1zM32 31h1v1h-1zM33 31h1v1h-1zM34 31h1v1h-1zM35 31h1v1h-1zM36 31h1v1h-1zM4 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM14 32h1v1h-1zM15 32h1v1h-1zM16 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM21 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM27 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1zM31 32h1v1h-1zM32 32h1v1h-1zM35 32h1v1h-1zM4 33h1v1h-1zM6 33h1v1h-1zM7 33h1v1h-1zM8 33h1v1h-1zM10 33h1v1h-1zM12 33h1v1h-1zM14 33h1v1h-1zM15 33h1v1h-1zM20 33h1v1h-1zM21 33h1v1h-1zM22 33h1v1h-1zM26 33h1v1h-1zM27 33h1v1h-1zM29 33h1v1h-1zM31 33h1v1h-1zM36 33h1v1h-1zM4 34h1v1h-1zM6 34h1v1h-1zM7 34h1v1h-1zM8 34h1v1h-1zM10 34h1v1h-1zM13 34h1v1h-1zM15 34h1v1h-1zM17 34h1v1h-1zM18 34h1v1h-1zM19 34h1v1h-1zM21 34h1v1h-1zM22 34h1v1h-1zM23 34h1v1h-1zM25 34h1v1h-1zM29 34h1v1h-1zM31 34h1v1h-1zM32 34h1v1h-1zM33 34h1v1h-1zM35 34h1v1h-1zM36 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM14 35h1v1h-1zM16 35h1v1h-1zM17 35h1v1h-1zM18 35h1v1h-1zM23 35h1v1h-1zM24 35h1v1h-1zM26 35h1v1h-1zM27 35h1v1h-1zM29 35h1v1h-1zM30 35h1v1h-1zM31 35h1v1h-1zM32 35h1v1h-1zM33 35h1v1h-1zM34 35h1v1h-1zM35 35h1v1h-1zM36 35h1v1h-1zM4 36h1v1h-1zM5 36h1v1h-1zM6 36h1v1h-1zM7 36h1v1h-1zM8 36h1v1h-1zM9 36h1v1h-1zM10 36h1v1h-1zM12 36h1v1h-1zM15 36h1v1h-1zM16 36h1v1h-1zM19 36h1v1h-1zM21 36h1v1h-1zM23 36h1v1h-1zM24 36h1v1h-1zM28 36h1v1h-1zM29 36h1v1h-1zM30 36h1v1h-1zM31 36h1v1h-1zM32 36h1v1h-1zM33 36h1v1h-1z" fill="#000"/></svg><figcaption>https://under18dev.connpass.com/event/412230/</figcaption></figure></div></div></section>
+</div>
+<div id="overview"></div>
+<div id="presenter"></div>
+<div id="progress"></div>
+<div id="timer"></div>
+<div id="counter"></div>
+<div id="hint">← → 移動 ・ f フルスクリーン ・ o 一覧 ・ p 発表者</div>
+<script id="notes" type="application/json">["\u003cp>「AIがコードを書く時代に、僕はユニットテストをやめたい」、田中博悠です。よろしくお願いします。\u003c/p>\u003cp>全 51 枚・想定 18 分、質疑 2 分。\u003cstrong>巻くなら ① Dupin の紹介（3〜4 枚目）\u003cspan class=\"arrow\">→\u003c/span> ② Lean の証明コード（30 枚目と 35 枚目）\u003cspan class=\"arrow\">→\u003c/span> ③ 検証済みコンパイラ周り（43〜45 枚目）\u003cspan class=\"arrow\">→\u003c/span> ④ Veritas の実行結果 2 枚（19〜20 枚目）\u003cspan class=\"arrow\">→\u003c/span> ⑤ kernel_checked と証明の対象（33 枚目、37 枚目）\u003cspan class=\"arrow\">→\u003c/span> ⑥ Z3 と Lean の導入（10〜13 枚目）は最後まで残す。\u003c/strong>\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>タイトルは挑戦的に読む。\u003c/strong> ただし最後に自分で落とす。\u003c/p>\u003c/blockquote>","\u003cp>三田学園高等学校の高校 1 年生で、Alpha+ Project の SWE コースを受講しています。そこではスマートグラスのようなものを作ったりしています。\u003c/p>\u003cp>OSS では、Dupin と ccusage のメンテナーをしていて、Bokuchi にはコントリビューターとして関わっています。それと、一応、Under18 Developers の Founder です。日常的に AI にコードを書いてもらっていて、今日の話は、そこから出てきた疑問です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>20 秒で切る。\u003c/strong> Founder の行は小さく出ているので、軽く触れるだけ。\u003c/p>\u003c/blockquote>","\u003cp>メンテナーをしている Dupin というアプリを、1 枚だけ紹介させてください。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ロゴを見せて一拍。\u003c/strong> 次のスライドで説明する。\u003c/p>\u003c/blockquote>","\u003cp>自己紹介のついでに、メンテナーをしている Dupin の宣伝を 1 枚だけさせてください。Dupin は Mac 用のランチャーです。⌘Space を押して、キーワードを打つと、アプリやファイル、クリップボードにたどり着けます。\u003c/p>\u003cp>Rust で書いていて、Electron は使っていません。キーを押してから結果が表示されるまでは、95 パーセンタイルで 3 ミリ秒未満で、これを CI で毎回測っています。ソースは GPL-3.0 で公開しています。\u003c/p>\u003cp>エージェントが書ける拡張機能という考え方もあって、AI 駆動開発の話とも地続きです。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>宣伝は 20 秒で切る。\u003c/strong> QR を指して、すぐ Veritas の話へ。\u003c/p>\u003c/blockquote>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> macOS 14 以降。最初のリリースまでは nightly ビルド。Spotlight の ⌘Space を先に空ける必要がある。\u003c/p>\u003c/blockquote>","\u003cp>もう 1 つ、紹介させてください。僕が立ち上げているコミュニティです。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>短く。\u003c/strong> 次で説明する。\u003c/p>\u003c/blockquote>","\u003cp>僕が立ち上げた Under18 Developers は、開発チームではなくて、技術コミュニティです。作ることが好きな人が、年齢に関係なくつながって挑戦する場所で、LT 会や技術イベントを開いたり、YouTube で発信したり、イベントの Web サイトのようなものをオープンソースで公開したりしています。\u003c/p>\u003cp>Veritas も、そこから出てきたプロジェクトの 1 つです。今日の話は、Veritas を作っている途中で浮かんだ疑問です。完成した結論ではなく、作りながら考えたことを持ってきました。\u003c/p>\u003cp>それと、最後にイベントの宣伝があります。クリスマスイブのイベントです。先に言っておきます。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>「最後に宣伝あるヨ」は軽く笑いを取って、20 秒で切る。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>宣伝が長くなりました。ここから本題です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここで笑いを取って、声のトーンを切り替える。\u003c/strong> 以降は検証の話。\u003c/p>\u003c/blockquote>","\u003cp>今日話すのは 3 つです。Veritas というツールを作っていること。作っている途中で「ユニットテストをやめたい」と思ったこと。そして、形式検証で何ができて、何が残るのかです。\u003c/p>\u003cp>結論から言うと、まだやめられません。そこまでの道のりを話します。\u003c/p>","\u003cp>先に立ち位置だけ言っておきます。僕は形式検証の研究者ではありません。ツールを作っている側の人間です。\u003c/p>\u003cp>だから、今日出てくるコマンドの結果や Lean の証明は、手元で実際に動かしたものです。逆に、検証済みコンパイラのような話は構想で、まだ動いていません。その線引きは、スライドの中でも分けて話します。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>「構想」の言葉は、はっきり区別して言う。\u003c/strong> 後半で効いてくる。\u003c/p>\u003c/blockquote>","\u003cp>ここで、形式検証を知らない方のために、前提を話します。\u003c/p>\u003cp>普通のテストは、入力を選んで、実際に動かして確かめます。形式検証は、すべての入力で性質が成り立つことを、数学的に証明します。\u003c/p>\u003cp>やることは 3 つです。守りたい性質を、数学の式で書く。その性質が成り立つことの証明を書く。その証明が正しいかを、機械が検査する。たとえば、abs の結果はいつも 0 以上、という性質です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>用語を増やしすぎない。\u003c/strong> 「証明を機械が検査する」だけ持ち帰ってもらう。\u003c/p>\u003c/blockquote>","\u003cp>形式検証に使う道具の 1 つが Lean です。公式サイトには、オープンソースのプログラミング言語であり、プルーフアシスタントである、と書いてあります。プルーフアシスタントというのは、証明を書くのを手伝って、その証明が正しいかを検査してくれる道具です。\u003c/p>\u003cp>右側にあるのが、実際の Lean のコードです。数学の定理が、プログラムの形で書かれています。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>画面を指して、コードは読まない。\u003c/strong> 「こういう見た目のもの」で十分。\u003c/p>\u003c/blockquote>","\u003cp>Lean では、証明を書くと、小さなカーネルがその正しさを検査します。カーネルは小さいので、信頼する範囲も小さく済みます。\u003c/p>\u003cp>Lean はプログラミング言語でもあるので、書いたプログラムについての性質を、同じ言語の中で証明できます。数学の分野では、Mathlib という大きなライブラリが育っています。\u003c/p>\u003cp>実際の使われ方としては、公式サイトによると、AWS が認可ポリシー言語の Cedar を検証するのに Lean を使っています。研究の道具だけではなく、実際のソフトウェアにも使われている、ということです。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> Cedar の情報は Lean 公式サイトの Use Cases から。\u003c/p>\u003c/blockquote>","\u003cp>もう 1 つ、Z3 も使います。Z3 は、制約を解くソルバーです。「この条件を破る入力はありますか」と聞くと、あればその値、つまり反例を返します。\u003c/p>\u003cp>Lean と違って、証明を人が書かなくていい。その代わり、扱えるのは、整数や真偽値のような決まった範囲の話です。この 2 つの役割の違いは、あとでもう一度整理します。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここまでで前提は終わり。\u003c/strong> 次から Veritas。\u003c/p>\u003c/blockquote>","\u003cp>Veritas は、TypeScript のテストが何を保証しているかを調べるツールです。README などの仕様を読んで、コードとテストに突き合わせます。\u003c/p>\u003cp>「テストの質 87 点」のような点数は出しません。反例や、生き残った mutant といった証拠を返します。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここでは「テストを検証するツール」と言い切る。\u003c/strong> 置き換えのツールではない。\u003c/p>\u003c/blockquote>","\u003cp>中身は 3 つの部品でできています。1 つ目は mutation testing。コードをわざと壊して、テストが落ちるかを見ます。2 つ目は Z3。仕様から反例を探します。3 つ目は Lean 4。証明を書いて、カーネルが機械的に検査します。\u003c/p>\u003cp>どれも手元のマシンで動きます。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> Z3 は WASM 版を使っている。Lean は手元に入っている lake で動かす。\u003c/p>\u003c/blockquote>","\u003cp>前提から話します。ミュータントというのは、コードをわざと少しだけ壊したものです。たとえば、比較の向きを 1 つ変える。\u003c/p>\u003cp>壊したコードに対してテストを走らせて、テストが落ちれば、そのテストは壊れ方に気づけた。これを「殺した」と呼びます。テストが全部通ってしまったら、そのミュータントは「生き残った」。つまり、そのテストでは、その壊れ方を見分けられません。\u003c/p>\u003cp>テストが通るかどうかではなく、テストが気づけるかどうかを見る方法です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>「殺す」「生き残る」の用語を、ここで 1 回ずつ言う。\u003c/strong> 後のスライドで使う。\u003c/p>\u003c/blockquote>","\u003cp>ミュータントを作る側のルールが mutator です。比較演算子の \u003ccode>&gt;\u003c/code> を \u003ccode>&gt;=\u003c/code> に変える。足し算を引き算にする。\u003ccode>&amp;&amp;\u003c/code> を \u003ccode>||\u003c/code> に変える。こうした壊し方を 1 か所ずつ適用すると、ミュータントがたくさんできます。\u003c/p>\u003cp>この後の例で出てくる「\u003ccode>&gt;\u003c/code> が \u003ccode>&gt;=\u003c/code> に変わった」も、mutator が作ったミュータントの 1 つです。Veritas は、自前ではなく外部の mutator を呼び出しています。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> mutator は Veritas の依存として入っている。壊し方の一覧は、ここでは全部は出さない。\u003c/p>\u003c/blockquote>","\u003cp>小さな例です。README は「1000 以上なら 100 円引き」。コードは \u003ccode>total &gt; 1000\u003c/code> で、ちょうど 1000 のときは割引されません。\u003c/p>\u003cp>テストは 2000 と 500 の 2 つだけ。2 つとも通ります。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> 公式サイトのデモと同じ形のものを、手元で作り直して動かした。\u003c/p>\u003c/blockquote>","\u003cp>Veritas を動かすと、mutant が 8 個作られて、1 個生き残りました。\u003ccode>&gt;\u003c/code> を \u003ccode>&gt;=\u003c/code> に変えてもテストが落ちないということです。境界の 1000 を見ているテストが、1 つもありませんでした。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>一拍。\u003c/strong> テストは緑だった。\u003c/p>\u003c/blockquote>","\u003cp>README の仕様を受け入れて Z3 に聞くと、反例が返ってきます。total が 1000 のとき、仕様に反する。\u003c/p>\u003cp>テストを 1 つ足すより前に、性質から反例が出ました。\u003c/p>\u003cp>Lean にも同じ仕様を聞くと、最初は \u003ccode>unknown\u003c/code> でした。壊れているのかと思って中を見ると、証明しようとした主張が偽だった、というだけでした。実装を \u003ccode>&gt;=\u003c/code> に直すと、Lean は \u003ccode>kernel_checked\u003c/code> で通ります。\u003c/p>\u003cp>ここで、ふと思いました。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここが転換の直前。\u003c/strong> 次の枚で言い切る。\u003c/p>\u003c/blockquote>","\u003cp>Veritas が返す判定は 3 つだけです。モデルの範囲で証明できた。反例が見つかった。分からない。\u003c/p>\u003cp>点数や「たぶん大丈夫」は返しません。証明できたか、反例があるか、どちらでもないか。その 3 つです。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>「モデルの範囲で」を少し強く言う。\u003c/strong> 後で回収する。\u003c/p>\u003c/blockquote>","\u003cp>最初、Lean の結果が unknown でした。環境が壊れているのかと思って、\u003ccode>lake build\u003c/code> を直接動かしてみました。すると、omega が証明に失敗していました。\u003c/p>\u003cp>原因は、証明しようとした主張が偽だったことです。total が 1000 のとき、仕様に反している。偽の主張には反例を返せないので、Veritas は unknown と報告します。\u003c/p>\u003cp>実装を \u003ccode>&gt;=\u003c/code> に直して動かすと、Lean は証明が通り、Z3 も通りました。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>一拍。\u003c/strong> unknown は「分からない」ではなく、「証明できない」でもある。\u003c/p>\u003c/blockquote>","\u003cp>作っていて、ふと思ったんです。テストを検証するより、ユニットテストを置き換えた方が早いんじゃないか、と。\u003c/p>\u003cp>仕様から性質を作って、Z3 や Lean で確かめる仕組みは、もう Veritas の中にあります。それなら、テストを間に挟まずに、性質そのものを証明すればいい。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>今日の仮説。\u003c/strong> Veritas にその機能はまだ無いと、ここで一言添える。\u003c/p>\u003c/blockquote>","\u003cp>いまの開発は、こうなっています。人間が要件を出す。AI が実装を書く。AI がテストも書く。CI が通る。\u003c/p>\u003cp>人間は、一行も書いていません。\u003c/p>","\u003cp>ここで気になるのは、実装とテストが同じ解釈から生まれることです。要件を読み違えた AI は、読み違えた実装と、読み違えた期待値のテストを書きます。そして通ります。\u003c/p>\u003cp>AI が書いたコードを AI が書いたテストで確かめること自体は、悪くありません。足りないのは、独立した正しさの基準です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> この「同じ誤解を共有する」を裏づける研究は探していない。僕の観察と推測。\u003c/p>\u003c/blockquote>","\u003cp>整数の絶対値を返す関数に、1 点だけバグを入れました。x が -1 のときだけ、-1 を返します。\u003c/p>\u003cp>テストは 0、1、5、100。非負の数だけです。\u003c/p>","\u003cp>非負のテストは全部通ります。-1 を入れた瞬間に壊れます。\u003c/p>\u003cp>テストは、点を打っているだけなんです。\u003c/p>","\u003cp>混ざりやすい 4 つがあります。コードカバレッジ。テストケースの網羅性。仕様への適合性。数学的な正しさ。\u003c/p>\u003cp>さっきの割引の例は、2000 と 500 で行も分岐も 100% 通っています。それでも \u003ccode>&gt;\u003c/code> と \u003ccode>&gt;=\u003c/code> の違いは見えません。100% のカバレッジは、すべての入力に対する正しさを保証しません。\u003c/p>","\u003cp>ユニットテストは、選んだ入力の動作を確かめます。形式検証は、定義した領域のすべての入力で、指定した性質が成り立つことを証明します。\u003c/p>\u003cp>例を増やし続ける以外の道があります。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ホワイトボードのつもりで、点を 4 つ、そのあと線を引く身振り。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>同じ abs を Lean で書いて、証明しました。すべての整数 x について、\u003ccode>goodAbs x\u003c/code> は絶対値に等しい。\u003c/p>\u003cp>誤実装に同じ形の証明を書くと、omega が失敗して通りません。ただ、出るのは失敗だけで、反例は出ません。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> \u003ccode>#print axioms\u003c/code> は \u003ccode>propext\u003c/code> と \u003ccode>Quot.sound\u003c/code> だけ。\u003ccode>sorry\u003c/code> なし。\u003c/p>\u003c/blockquote>","\u003cp>形式検証の良いところは、間違ったものが通らないことです。誤った abs には、同じ証明が通りません。\u003c/p>\u003cp>ポイント移動の証明でも、残高が 0 以上という前提を 1 つ書き忘れたら通りませんでした。そのとき \u003ccode>#print axioms\u003c/code> で調べると、\u003ccode>sorryAx\u003c/code> が出てきます。証明が完成していない印です。\u003c/p>\u003cp>だから、通ったかどうかに加えて、どの公理に頼っているかを見ます。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> \u003ccode>sorry\u003c/code> を入れれば見かけ上は通る。だから公理を確認する。\u003c/p>\u003c/blockquote>","\u003cp>Lean は定理証明支援系です。証明を書くと、カーネルという小さな検査器が機械的に確かめます。Z3 は SMT ソルバーで、制約を解いて反例を探します。\u003c/p>\u003cp>証明を書いたのが人でも AI でも、検査結果は変わりません。後でこれが効いてきます。\u003c/p>","\u003cp>Veritas では、\u003ccode>kernel_checked\u003c/code> と名乗るのに条件があります。sorry、admit、native_decide、追加の axiom。このどれかがあれば、検証済みとは扱いません。\u003c/p>\u003cp>Lean のカーネルが検査したと言えるのは、この 4 つが全部ないときだけです。設計の記録としては、ADR 0005 に書いてあります。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここは早口でいい。\u003c/strong> 条件を並べるだけ。\u003c/p>\u003c/blockquote>","\u003cp>数学の関数だけだと説得力がないので、ポイントの移動で試しました。守りたい性質は 4 つ。移動量は正、残高不足なら成立させない、残高は負にならない、総量は変わらない。\u003c/p>","\u003cp>残高が負にならない、という性質です。最初は Nat で書いたら、型が保証してしまって証明する意味がなかったので、Int に書き直しました。\u003c/p>\u003cp>最初に書いた版は、hb の仮定が抜けていて落ちました。そのとき \u003ccode>#print axioms\u003c/code> に \u003ccode>sorryAx\u003c/code> が出ました。残高チェックを忘れた誤実装も試しましたが、こちらも証明が通りません。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> 「証明が通らない」は「バグがある」とは限らない。僕の証明の書き方が悪くて落ちたこともあった。\u003c/p>\u003c/blockquote>","\u003cp>ここまでは純粋な関数だけの話です。データベースへの書き込み、同時に走る 2 つの移動、外部 API の失敗まで含めた正しさは、別にモデルを作って、性質を書き直すことになります。\u003c/p>","\u003cp>もう一度、「モデルの範囲で」の話です。Veritas が形式化できるのは、整数と真偽値だけの純粋な関数です。整数の範囲は、既定で マイナス 1 万から 1 万まで。\u003c/p>\u003cp>つまり、証明が通ったというのは、この範囲のモデルで成り立ったということです。JavaScript の number 全体で成り立つ、という話ではありません。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> 範囲は変えられる。ただし範囲を広げても、number 全体の証明にはならない。\u003c/p>\u003c/blockquote>","\u003cp>証明は書けました。でも広まっていません。形式仕様を書くコスト、証明を作るコスト、実装を変えるたびに壊れる証明、読みにくさ。コストが高いからです。\u003c/p>","\u003cp>実装のコストが AI で下がったなら、仕様や証明のコストも下がるんじゃないか。これが僕の仮説です。\u003c/p>\u003cp>分業はこうです。AI が証明を書いて、検証器が確かめる。AI を信用するのではなくて、AI の出力を検証します。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここは仮説と言い切る。\u003c/strong> 実証された結論ではない。\u003c/p>\u003c/blockquote>","\u003cp>vericoding というベンチマークがあります。形式仕様から、検証済みのコードを LLM に作らせる試みです。成功率は Lean が 27%、Verus が 44%、Dafny が 82%。\u003c/p>\u003cp>僕が使っているのは Lean ですが、一番低いのも Lean です。ただ、Dafny は 1 年で 68% から 96% に上がっています。Lean も同じ向きに動く、と考えています。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> 2025 年の数字で、現行モデルの値ではない。\u003c/p>\u003c/blockquote>","\u003cp>流れはこうです。人間が要求を書く。AI が形式仕様を作って、人間が妥当かどうかを確認する。AI が実装と証明を作って、検証器が確かめる。失敗したら AI が直す。\u003c/p>\u003cp>大事なのは最後です。検証に失敗したからといって、人間の承認なしに仕様を弱めない。仕様を弱めれば、どんな実装でも通ってしまいます。\u003c/p>","\u003cp>形式モデルを証明しても、別に書いた JavaScript が、そのモデルと一致する保証はありません。\u003c/p>\u003cp>Veritas の設計記録にも、モデルと実装の対応は、別に示さない限り未達の義務として報告する、と書いてあります。この後の反論も、ここに来ます。\u003c/p>","\u003cp>埋める方向は 2 つ考えています。A は、Lean でロジックを書いて証明して、JavaScript にコンパイルする。コンパイラが意味を保つことも証明します。B は、JavaScript の意味論を Lean で形式化して、JavaScript の実装を直接検証する。\u003c/p>\u003cp>どちらも構想で、Veritas には入っていません。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>聞かれたら:\u003c/strong> CompCert は Coq で検証された C コンパイラ。JSCert は ES5 のコアを Coq で定義した意味論で、コンパイラではない。VerifiedJS は Lean 4 で JS から Wasm を目指しているが、最後の push は 2026-04-12 で止まっている。完成度は \u003ccode>lake build\u003c/code> していないので不明。\u003c/p>\u003c/blockquote>","\u003cp>こういう構想には、先行研究があります。CompCert は、Coq で検証された C コンパイラです。ソースが安全なら、生成されたコードの振る舞いは、ソースが許す範囲に収まる。そういう保証です。\u003c/p>\u003cp>JavaScript の側では、JSCert があります。ES5 の意味論を Coq で形式化したもので、POPL 2014 の論文です。論文を読むと、パーサーは含まれていません。標準ライブラリも、Object、Function、Boolean、Number、Errors が中心です。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>「論文を読んだ」と言っていい。\u003c/strong> 本文で確認済み。\u003c/p>\u003c/blockquote>","\u003cp>Lean 4 で、JavaScript から Wasm への検証済みコンパイラを目指しているプロジェクトがあります。VerifiedJS です。\u003c/p>\u003cp>リポジトリができたのは 2026 年 3 月、最後の push は 4 月です。昨日の時点で、Issue 1 番にはコメントが 1 件もついていませんでした。目標を掲げているだけで、完成した成果物ではありません。\u003c/p>\u003cp>僕は \u003ccode>lake build\u003c/code> までは試していないので、「挑戦しているプロジェクトがある」までしか言いません。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>ここは言い切らない。\u003c/strong> 確認できた範囲だけを言う。\u003c/p>\u003c/blockquote>","\u003cp>検証が通っても残るものがあります。仕様そのものの欠陥。モデルと実行環境の差。検証していない外部依存。カーネルやコンパイラといった信頼の土台。\u003c/p>\u003cp>「バグがなくなる」と言えるのは、検証対象と前提を示した、その範囲だけです。\u003c/p>","\u003cp>この構想を Discord で話したところ、発表の 2 日前に ubugeeei さんから反論をもらいました。掲載の許可をいただいています。\u003c/p>\u003cp>形式化されたとして、実装がそれ通りになっているかのテストは消えない。エッジケースやワークアラウンドまで全部形式化するのはコスパが悪い。形式も読みづらいから運用がだるい。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>否定しない。\u003c/strong> 最後まで残る課題として受け取る。\u003c/p>\u003c/blockquote>","\u003cp>Veritas は、テストが保証していることを検証するツールです。置き換えは仮説で、対象は形式化できるドメインロジックの一部。統合テストや E2E、UI テストは対象に入れていません。\u003c/p>\u003cp>AI で形式検証の費用対効果が変わるのか。これが今後の研究課題です。\u003c/p>","\u003cp>最後に宣伝を 1 つだけ。Veritas は \u003ccode>npx veritas run\u003c/code> で試せます。自分のテストが何を保証しているか、反例つきで返ってきます。\u003c/p>\u003cp>置き換えは仮説です。動かしてみて、反論があればぜひ聞かせてください。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>QR を指して、10 秒で次へ。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ということで、僕はユニットテストをやめたいのですが、どうやらまだ研究が必要みたいです。ありがとうございました。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>一拍置いて、にこっとして終わる。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>最後に宣伝です。12 月 24 日、クリスマスイブに、僕が主催でクリぼっち Meetup をやります。「恋人はいないが、技術はある。」。参加は無料で、LT 枠もあります。恋人がいないことは参加条件じゃないので、予定がある人も来てください。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>素に戻って明るく。\u003c/strong> QR を指して数秒待つ。10 秒で切る。\u003c/p>\u003c/blockquote>"]</script>
+<script>"use strict";
+// スライドのナビゲーション。ippon が HTML に埋め込む。
+//   → / Space / PageDown / クリック右側     次へ
+//   ← / PageUp / クリック左側              前へ
+//   Home / End                              最初 / 最後
+//   f                                       フルスクリーン
+//   o / Esc                                 一覧
+//   p                                       発表者ビュー（別ウィンドウ）
+(() => {
+    const slides = Array.from(document.querySelectorAll('#deck .slide'));
+    if (!slides.length)
+        return;
+    // ippon serve のときだけ注入される設定（スマホリモコン用）。無ければ従来どおり何もしない
+    const serveCfg = window.__ippon;
+    const $ = (id) => document.getElementById(id);
+    const div = (className) => {
+        const el = document.createElement('div');
+        el.className = className;
+        return el;
+    };
+    function fmt(ms) {
+        const total = Math.floor(ms / 1000);
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+    // ---------- Spotlight / Zoom（画像・コードをクリックで拡大） ----------
+    let zoomEl = null;
+    function closeZoom() {
+        if (zoomEl) {
+            zoomEl.remove();
+            zoomEl = null;
+        }
+    }
+    function openZoom(content) {
+        closeZoom();
+        const ov = div('zoom');
+        ov.appendChild(content);
+        ov.addEventListener('click', () => closeZoom()); // 背景クリックで閉じる
+        document.body.appendChild(ov);
+        zoomEl = ov;
+    }
+    function openImageZoom(img) {
+        const big = document.createElement('img');
+        big.src = img.currentSrc || img.src;
+        big.alt = img.alt;
+        openZoom(big);
+    }
+    function openCodeZoom(pre) {
+        const box = pre.cloneNode(true);
+        box.querySelector('.copy-btn')?.remove();
+        box.classList.add('zoom-code');
+        const code = box.querySelector('code');
+        if (code) {
+            // 行ごとに分けてクリックでスポットライトできるようにする
+            // （ハイライトのトークンは行をまたがないので innerHTML を改行で割れる）
+            const lines = code.innerHTML.split('\n');
+            code.textContent = '';
+            for (const ln of lines) {
+                const line = div('zc-line');
+                line.innerHTML = ln.length ? ln : '&#8203;';
+                line.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    line.classList.toggle('spot');
+                    box.classList.toggle('dimmed', !!box.querySelector('.zc-line.spot'));
+                });
+                code.appendChild(line);
+            }
+        }
+        // コード内のクリックは閉じない（行スポットライトを操作するため）
+        box.addEventListener('click', (e) => e.stopPropagation());
+        openZoom(box);
+    }
+    // 別ウィンドウで開いたときは発表者ビューとして動く（本番のナビは動かさない）
+    if (window.name === 'ippon-presenter') {
+        presenterMode();
+        return;
+    }
+    let idx = 0;
+    const progress = $('progress');
+    const counter = $('counter');
+    const timerEl = $('timer');
+    const clamp = (n) => Math.max(0, Math.min(slides.length - 1, n));
+    // ---------- タイマー（表紙から進んだら開始、表紙に戻ったらリセット） ----------
+    let startedAt = null;
+    let ticking;
+    function syncTimer() {
+        if (idx === 0) {
+            startedAt = null;
+            clearInterval(ticking);
+            ticking = undefined;
+            timerEl.textContent = '';
+            return;
+        }
+        const t0 = (startedAt ?? (startedAt = Date.now()));
+        ticking ?? (ticking = window.setInterval(() => {
+            timerEl.textContent = fmt(Date.now() - t0);
+        }, 500));
+        timerEl.textContent = fmt(Date.now() - t0);
+    }
+    // ---------- 描画 ----------
+    function render() {
+        slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        slides[idx].scrollTop = 0;
+        counter.textContent = idx + 1 + ' / ' + slides.length;
+        progress.style.width = ((idx + 1) / slides.length) * 100 + '%';
+        syncTimer();
+        broadcast();
+        netPublish();
+    }
+    function go(n) {
+        n = clamp(n);
+        if (n === idx)
+            return;
+        idx = n;
+        render();
+        history.replaceState(null, '', '#' + (idx + 1));
+    }
+    window.addEventListener('hashchange', () => {
+        const n = parseInt(location.hash.slice(1), 10);
+        if (n)
+            go(n - 1);
+    });
+    // ---------- 発表者ビュー（別ウィンドウ）との同期 ----------
+    let presenterWin = null;
+    function openPresenter() {
+        if (presenterWin && !presenterWin.closed) {
+            presenterWin.focus();
+            return;
+        }
+        presenterWin = window.open(location.href, 'ippon-presenter', 'width=1024,height=700');
+    }
+    function broadcast() {
+        if (presenterWin && !presenterWin.closed)
+            presenterWin.postMessage({ ippon: 'state', idx, total: slides.length, startedAt }, '*');
+    }
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (!m || typeof m !== 'object')
+            return;
+        if (m.ippon === 'hello')
+            broadcast();
+        else if (m.ippon === 'go' && typeof m.n === 'number')
+            go(m.n);
+    });
+    // ---------- serve（スマホリモコン：SSE で受信、/cmd へ state 送信） ----------
+    function netPublish() {
+        if (!serveCfg)
+            return;
+        const running = startedAt != null;
+        fetch('/cmd?t=' + encodeURIComponent(serveCfg.token), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                type: 'state',
+                idx,
+                total: slides.length,
+                elapsed: running ? Date.now() - startedAt : 0,
+                running,
+            }),
+        }).catch(() => { });
+    }
+    function resetTimer() {
+        startedAt = idx === 0 ? null : Date.now();
+        syncTimer();
+        netPublish();
+    }
+    function initServe() {
+        if (!serveCfg)
+            return;
+        const es = new EventSource('/events?t=' + encodeURIComponent(serveCfg.token));
+        es.onmessage = (e) => {
+            let m;
+            try {
+                m = JSON.parse(e.data);
+            }
+            catch {
+                return;
+            }
+            if (m.type === 'go' && typeof m.n === 'number')
+                go(m.n);
+            else if (m.type === 'timer' && m.action === 'reset')
+                resetTimer();
+        };
+    }
+    // QR を全画面で出す（r キー）。スマホのカメラで読めばリモコンになる
+    let qrOverlay = null;
+    function toggleQr() {
+        if (!serveCfg)
+            return;
+        if (qrOverlay) {
+            qrOverlay.remove();
+            qrOverlay = null;
+            return;
+        }
+        const ov = div('');
+        ov.style.cssText =
+            'position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.88);cursor:pointer';
+        const box = div('');
+        box.style.cssText = 'background:#fff;padding:16px;border-radius:12px;width:min(60vmin,360px)';
+        box.innerHTML = serveCfg.qr;
+        const svg = box.querySelector('svg');
+        if (svg)
+            svg.setAttribute('style', 'width:100%;height:auto;display:block');
+        const url = div('');
+        url.style.cssText =
+            'color:#fff;font-family:system-ui,sans-serif;font-size:1rem;word-break:break-all;max-width:80vw;text-align:center';
+        url.textContent = serveCfg.remoteUrl;
+        const hint = div('');
+        hint.style.cssText = 'color:#aaa;font-family:system-ui,sans-serif;font-size:.85rem';
+        hint.textContent = 'スマホのカメラで読み取るとリモコンになります（同じ Wi-Fi に接続）';
+        ov.appendChild(box);
+        ov.appendChild(url);
+        ov.appendChild(hint);
+        ov.addEventListener('click', () => toggleQr());
+        document.body.appendChild(ov);
+        qrOverlay = ov;
+    }
+    const overview = $('overview');
+    let ovItems = null;
+    let ovOpen = false;
+    const THUMB = 240;
+    function buildOverview() {
+        return slides.map((s, i) => {
+            const item = div('ov-item');
+            const frame = div('ov-frame');
+            const scale = div('ov-scale');
+            const clone = s.cloneNode(true);
+            clone.classList.remove('active');
+            scale.appendChild(clone);
+            frame.appendChild(scale);
+            const num = div('ov-num');
+            num.textContent = String(i + 1);
+            item.appendChild(frame);
+            item.appendChild(num);
+            item.addEventListener('click', () => {
+                idx = i;
+                closeOverview();
+                render();
+                history.replaceState(null, '', '#' + (idx + 1));
+            });
+            overview.appendChild(item);
+            return { item, frame, scale };
+        });
+    }
+    function layoutOverview(items) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const k = THUMB / w;
+        for (const t of items) {
+            t.frame.style.width = THUMB + 'px';
+            t.frame.style.height = h * k + 'px';
+            t.scale.style.width = w + 'px';
+            t.scale.style.height = h + 'px';
+            t.scale.style.transform = 'scale(' + k + ')';
+        }
+    }
+    function openOverview() {
+        const items = (ovItems ?? (ovItems = buildOverview()));
+        layoutOverview(items);
+        items.forEach((t, i) => t.item.classList.toggle('current', i === idx));
+        ovOpen = true;
+        document.body.classList.add('overview');
+        items[idx].item.scrollIntoView({ block: 'center' });
+    }
+    function closeOverview() {
+        ovOpen = false;
+        document.body.classList.remove('overview');
+    }
+    window.addEventListener('resize', () => {
+        if (ovOpen && ovItems)
+            layoutOverview(ovItems);
+    });
+    // ---------- 入力 ----------
+    document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey)
+            return;
+        if (zoomEl) {
+            if (e.key === 'Escape')
+                closeZoom();
+            return;
+        }
+        if (ovOpen) {
+            if (e.key === 'Escape' || e.key === 'o')
+                closeOverview();
+            return;
+        }
+        if (qrOverlay) {
+            if (e.key === 'Escape' || e.key === 'r')
+                toggleQr();
+            return;
+        }
+        switch (e.key) {
+            case 'ArrowRight':
+            case 'PageDown':
+            case ' ':
+                e.preventDefault();
+                go(idx + 1);
+                break;
+            case 'ArrowLeft':
+            case 'PageUp':
+                e.preventDefault();
+                go(idx - 1);
+                break;
+            case 'Home':
+                go(0);
+                break;
+            case 'End':
+                go(slides.length - 1);
+                break;
+            case 'f':
+                if (document.fullscreenElement)
+                    document.exitFullscreen();
+                else
+                    document.documentElement.requestFullscreen();
+                break;
+            case 'o':
+                openOverview();
+                break;
+            case 'p':
+                openPresenter();
+                break;
+            case 'r':
+                toggleQr();
+                break;
+            case 'Escape':
+                if (!document.fullscreenElement)
+                    openOverview();
+                break;
+        }
+    });
+    // 画面の右 3 割で次へ、左 3 割で前へ（リンクと文字選択は邪魔しない）
+    const deck = $('deck');
+    deck.addEventListener('click', (e) => {
+        if (e.target instanceof Element && e.target.closest('a, button'))
+            return;
+        if (String(window.getSelection() || ''))
+            return;
+        const x = e.clientX / window.innerWidth;
+        if (x > 0.7)
+            go(idx + 1);
+        else if (x < 0.3)
+            go(idx - 1);
+    });
+    // 横スワイプ
+    let touch = null;
+    deck.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        touch = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    deck.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        if (!touch || !t)
+            return;
+        const dx = t.clientX - touch.x;
+        const dy = t.clientY - touch.y;
+        touch = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)
+            go(dx < 0 ? idx + 1 : idx - 1);
+    }, { passive: true });
+    // コードブロックの右上にコピーボタンを付ける
+    slides.forEach((s) => {
+        s.querySelectorAll('pre').forEach((pre) => {
+            const code = pre.querySelector('code') || pre;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'copy-btn';
+            btn.textContent = 'Copy';
+            btn.addEventListener('click', () => {
+                const text = code.innerText;
+                const done = () => {
+                    btn.textContent = 'Copied!';
+                    btn.classList.add('copied');
+                    window.setTimeout(() => {
+                        btn.textContent = 'Copy';
+                        btn.classList.remove('copied');
+                    }, 1200);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, done);
+                }
+                else {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try {
+                        document.execCommand('copy');
+                    }
+                    catch { }
+                    document.body.removeChild(ta);
+                    done();
+                }
+            });
+            pre.appendChild(btn);
+            // クリックでコードを拡大（文字選択中とコピーボタンは邪魔しない）
+            pre.addEventListener('click', (e) => {
+                if (e.target instanceof Element && e.target.closest('.copy-btn'))
+                    return;
+                if (String(window.getSelection() || ''))
+                    return;
+                e.stopPropagation();
+                openCodeZoom(pre);
+            });
+        });
+        // 画像はクリックで拡大
+        s.querySelectorAll('img').forEach((img) => {
+            img.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openImageZoom(img);
+            });
+        });
+    });
+    // ::http:: の「再送信」ボタン：ブラウザからライブで叩く（CORS が通る相手のみ）。
+    // 失敗したらビルド時のスナップショットに戻す。
+    function escText(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function hlJson(src) {
+        const re = /"(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?/g;
+        let out = '';
+        let last = 0;
+        let m;
+        while ((m = re.exec(src))) {
+            out += escText(src.slice(last, m.index));
+            const tok = m[0];
+            last = m.index + tok.length;
+            // 文字列で直後が : ならキー（hl-t）、それ以外の文字列は hl-s、数値と true/false/null は hl-n
+            const cls = tok[0] === '"' ? (/^\s*:/.test(src.slice(last)) ? 'hl-t' : 'hl-s') : 'hl-n';
+            out += '<span class="' + cls + '">' + escText(tok) + '</span>';
+        }
+        return out + escText(src.slice(last));
+    }
+    function httpStatusClass(status) {
+        return 's-' + (status < 200 ? 1 : status < 300 ? 2 : status < 400 ? 3 : status < 500 ? 4 : 5) + 'xx';
+    }
+    function httpResultHtml(r, text, ms) {
+        let count = 0;
+        let rows = '';
+        r.headers.forEach((v, k) => {
+            count++;
+            rows += '<tr><td class="http-hk">' + escText(k) + '</td><td class="http-hv">' + escText(v) + '</td></tr>';
+        });
+        const ct = r.headers.get('content-type') || '';
+        let body;
+        if (/\bjson\b/i.test(ct) || /^\s*[[{]/.test(text)) {
+            try {
+                body = '<pre data-lang="json"><code>' + hlJson(JSON.stringify(JSON.parse(text), null, 2)) + '</code></pre>';
+            }
+            catch {
+                body = '<pre><code>' + escText(text) + '</code></pre>';
+            }
+        }
+        else {
+            body = '<pre><code>' + escText(text) + '</code></pre>';
+        }
+        return ('<div class="http-status">' +
+            '<span class="http-code ' + httpStatusClass(r.status) + '">' + r.status + '</span>' +
+            '<span class="http-statustext">' + escText(r.statusText) + '</span>' +
+            '<span class="http-time">' + ms + ' ms</span></div>' +
+            '<details class="http-headers"><summary>ヘッダー（' + count + '）</summary><table>' + rows + '</table></details>' +
+            body);
+    }
+    slides.forEach((s) => {
+        s.querySelectorAll('.http').forEach((box) => {
+            const btn = box.querySelector('.http-send');
+            const resEl = box.querySelector('.http-res');
+            if (!btn || !resEl)
+                return;
+            const baked = resEl.innerHTML; // ビルド時スナップショット
+            const method = box.dataset.method || 'GET';
+            const url = box.dataset.url || '';
+            btn.addEventListener('click', async () => {
+                if (!url)
+                    return;
+                const label = btn.textContent;
+                btn.disabled = true;
+                btn.textContent = '送信中…';
+                const t0 = performance.now();
+                try {
+                    const r = await fetch(url, { method });
+                    const text = await r.text();
+                    resEl.dataset.state = 'ok';
+                    resEl.innerHTML = httpResultHtml(r, text, Math.round(performance.now() - t0));
+                }
+                catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    resEl.dataset.state = 'error';
+                    resEl.innerHTML =
+                        '<div class="http-status"><span class="http-errmsg">✗ ' + escText(msg) + '</span></div>' +
+                            '<p class="http-msg">ブラウザからは CORS で取得できないことがあります。ビルド時のスナップショットを表示します。</p>' +
+                            baked;
+                }
+                finally {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                }
+            });
+        });
+    });
+    const start = parseInt(location.hash.slice(1), 10);
+    if (start)
+        idx = clamp(start - 1);
+    render();
+    if (serveCfg) {
+        const hint = $('hint');
+        if (hint)
+            hint.textContent += ' ・ r リモコン';
+        initServe();
+    }
+    // ---------- 発表者ビュー本体（別ウィンドウで動く） ----------
+    function presenterMode() {
+        document.body.classList.add('presenter');
+        const root = $('presenter');
+        const left = div('pv-left');
+        const right = div('pv-right');
+        root.appendChild(left);
+        root.appendChild(right);
+        const makeSlot = (labelText) => {
+            const slot = div('pv-slot');
+            const label = div('pv-label');
+            label.textContent = labelText;
+            const frame = div('pv-frame');
+            const scale = div('pv-scale');
+            frame.appendChild(scale);
+            slot.appendChild(label);
+            slot.appendChild(frame);
+            left.appendChild(slot);
+            return { label, frame, scale };
+        };
+        const cur = makeSlot('現在');
+        const nxt = makeSlot('次へ');
+        const clock = div('pv-clock');
+        const elapsedEl = div('pv-elapsed');
+        const wallEl = div('pv-wall');
+        clock.appendChild(elapsedEl);
+        clock.appendChild(wallEl);
+        const controls = div('pv-controls');
+        const prevBtn = document.createElement('button');
+        prevBtn.textContent = '◀';
+        const nextBtn = document.createElement('button');
+        nextBtn.textContent = '▶';
+        controls.appendChild(prevBtn);
+        controls.appendChild(nextBtn);
+        const notesEl = div('pv-notes');
+        right.appendChild(clock);
+        right.appendChild(controls);
+        right.appendChild(notesEl);
+        // serve のときはリモコン用 QR を手元に出す
+        if (serveCfg) {
+            const qr = div('');
+            qr.style.cssText = 'display:flex;align-items:center;gap:12px;margin-top:4px';
+            const img = div('');
+            img.style.cssText = 'background:#fff;padding:8px;border-radius:8px;width:120px;flex:none';
+            img.innerHTML = serveCfg.qr;
+            const s = img.querySelector('svg');
+            if (s)
+                s.setAttribute('style', 'width:100%;height:auto;display:block');
+            const cap = div('');
+            cap.style.cssText = 'font-size:.8rem;color:#9a9aa0;word-break:break-all';
+            cap.textContent = 'スマホで読み取るとリモコン: ' + serveCfg.remoteUrl;
+            qr.appendChild(img);
+            qr.appendChild(cap);
+            right.appendChild(qr);
+        }
+        let curIdx = 0;
+        let total = slides.length;
+        let startedAt = null;
+        // 発表者ノートは <script id="notes"> の JSON から読む（スライド本体には無い）
+        let notesData = [];
+        try {
+            const el = document.getElementById('notes');
+            if (el && el.textContent)
+                notesData = JSON.parse(el.textContent);
+        }
+        catch { }
+        function fitPreview(frame, scale) {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const fw = frame.clientWidth;
+            const k = fw / w;
+            frame.style.height = fw * (h / w) + 'px';
+            scale.style.width = w + 'px';
+            scale.style.height = h + 'px';
+            scale.style.transform = 'scale(' + k + ')';
+        }
+        function setPreview(frame, scale, i) {
+            scale.textContent = '';
+            const s = slides[i];
+            if (s)
+                scale.appendChild(s.cloneNode(true));
+            fitPreview(frame, scale);
+        }
+        function draw() {
+            cur.label.textContent = '現在  ' + (curIdx + 1) + ' / ' + total;
+            setPreview(cur.frame, cur.scale, curIdx);
+            const hasNext = curIdx + 1 < total;
+            nxt.label.textContent = hasNext ? '次へ  ' + (curIdx + 2) + ' / ' + total : 'おわり';
+            setPreview(nxt.frame, nxt.scale, hasNext ? curIdx + 1 : -1);
+            const note = notesData[curIdx];
+            notesEl.innerHTML = note ? note : '<p class="pv-empty">（ノートなし）</p>';
+        }
+        function tick() {
+            elapsedEl.textContent = startedAt == null ? '0:00' : fmt(Date.now() - startedAt);
+            wallEl.textContent = new Date().toLocaleTimeString();
+        }
+        const send = (n) => {
+            if (window.opener)
+                window.opener.postMessage({ ippon: 'go', n }, '*');
+        };
+        prevBtn.addEventListener('click', () => send(curIdx - 1));
+        nextBtn.addEventListener('click', () => send(curIdx + 1));
+        window.addEventListener('message', (e) => {
+            const m = e.data;
+            if (!m || m.ippon !== 'state')
+                return;
+            if (typeof m.idx === 'number')
+                curIdx = m.idx;
+            if (typeof m.total === 'number')
+                total = m.total;
+            startedAt = m.startedAt ?? null;
+            draw();
+            tick();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey)
+                return;
+            switch (e.key) {
+                case 'ArrowRight':
+                case 'PageDown':
+                case ' ':
+                    e.preventDefault();
+                    send(curIdx + 1);
+                    break;
+                case 'ArrowLeft':
+                case 'PageUp':
+                    e.preventDefault();
+                    send(curIdx - 1);
+                    break;
+                case 'Home':
+                    send(0);
+                    break;
+                case 'End':
+                    send(total - 1);
+                    break;
+                case 'p':
+                case 'Escape':
+                    window.close();
+                    break;
+            }
+        });
+        window.addEventListener('resize', () => {
+            fitPreview(cur.frame, cur.scale);
+            fitPreview(nxt.frame, nxt.scale);
+        });
+        window.setInterval(tick, 500);
+        // 本番ウィンドウに現在の状態を要求する
+        if (window.opener)
+            window.opener.postMessage({ ippon: 'hello' }, '*');
+        draw();
+        tick();
+    }
+})();
+</script>
+</body>
+</html>
