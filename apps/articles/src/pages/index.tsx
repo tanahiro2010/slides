@@ -6,6 +6,8 @@ type Article = {
   /** 一覧と OGP に出す見出し。build.js が summary と title から決める。 */
   heading: string;
   date: string;
+  /** 開発時のみ出る非公開エントリ。 */
+  private?: boolean;
   description: string;
   path: string;
 };
@@ -49,7 +51,8 @@ const Index = () => (
           <ul className="slide-list">
             {byYear[year].map((article) => (
               <li key={article.slug}>
-                <a href={article.path}>{article.heading}</a>{" "}
+                <a href={article.path}>{article.heading}</a>
+                {article.private && <span className="tag-private">private</span>}{" "}
                 <span className="meta">{article.date}</span>
               </li>
             ))}

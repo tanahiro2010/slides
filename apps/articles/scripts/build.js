@@ -17,6 +17,9 @@ const site = JSON.parse(
   fs.readFileSync(fileURLToPath(new URL("../site.config.json", import.meta.url)), "utf8"),
 );
 
+// 開発時だけ、非公開の記事も一覧に載せる（private タグ付き）。本番ビルドでは付けない。
+const includePrivate = process.env.INCLUDE_PRIVATE === "1";
+
 const GROUPS = ["slides/slides", "slides/speakerdeck"];
 
 const isPublished = (value) => String(value).trim().toLowerCase() === "true";
@@ -26,7 +29,7 @@ const isPublishedSlide = (dir) => {
   const file = path.join(dir, "slide.md");
   if (!fs.existsSync(file)) return false;
   const fm = fs.readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  return Boolean(fm && /^published:\s*true\s*$/m.test(fm[1]));
+  return includePrivate || Boolean(fm && /^published:\s*true\s*$/m.test(fm[1]));
 };
 
 /**
@@ -124,7 +127,8 @@ const collect = () => {
       const relDir = `${group}/${folder}`;
       const meta = readDocMeta({ repoRoot, relDir, folder, file });
 
-      if (!isPublished(meta.frontmatter.published)) {
+      const published = isPublished(meta.frontmatter.published);
+      if (!published && !includePrivate) {
         skipped += 1;
         continue;
       }
@@ -140,6 +144,7 @@ const collect = () => {
       articles.push({
         name: folder,
         slug,
+        private: !published,
         title,
         // 一覧と OGP が使う短い見出し。
         heading: displayHeading(title, meta.frontmatter.summary || ""),

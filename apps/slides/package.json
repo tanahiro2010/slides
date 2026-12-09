@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
+    "dev": "INCLUDE_PRIVATE=1 node scripts/build.js && vp dev",
+    "build:dev": "INCLUDE_PRIVATE=1 vp run build",
     "build": "bash ../../packages/ssg/bin/build.sh scripts/build-decks.js",
     "preview": "vp preview",
     "preview:cf": "wrangler pages dev",

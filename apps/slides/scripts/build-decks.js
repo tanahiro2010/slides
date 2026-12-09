@@ -6,22 +6,14 @@
 //
 // vp build が dist/ を空にするので、必ずプリレンダの後に実行すること。
 
-import { execFileSync } from "node:child_process";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  breadcrumbSchema,
-  injectHead,
-  presentationSchema,
-  renderHead,
-} from "@tanahiro2010/ssg/head";
-import { render } from "ippon-slides";
+import { renderDeckHtml } from "./deck-page.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const distDir = fileURLToPath(new URL("../dist", import.meta.url));
-const marpBin = fileURLToPath(new URL("../node_modules/.bin/marp", import.meta.url));
 const gdgTheme = path.join(repoRoot, ".marp/gdg.css");
 
 const slidesJson = fileURLToPath(new URL("../src/data/slides.json", import.meta.url));
@@ -55,6 +47,7 @@ const RENDERER_STAMP = [
   pkgVersion("@marp-team/marp-cli"),
   pkgVersion("ippon-slides"),
   fs.readFileSync(fileURLToPath(import.meta.url), "utf8"),
+  fs.readFileSync(fileURLToPath(new URL("./deck-page.js", import.meta.url)), "utf8"),
   fs.readFileSync(fileURLToPath(new URL("../site.config.json", import.meta.url)), "utf8"),
   fs.readFileSync(
     fileURLToPath(new URL("../../../packages/ssg/src/head.js", import.meta.url)),
@@ -81,54 +74,6 @@ const loadManifest = () => {
     return {};
   }
 };
-
-const site = JSON.parse(
-  fs.readFileSync(fileURLToPath(new URL("../site.config.json", import.meta.url)), "utf8"),
-);
-
-/**
- * デッキの HTML に meta / OGP / 構造化データを足す。
- *
- * marp も ippon も <title> しか出さないので、このままだと
- * サイトの大半のページが検索結果で説明文を持てない。
- */
-/**
- * 記事版への導線。デッキ本体はスライドショーなので本文に差し込めない。
- * 右上に小さく固定表示し、全画面表示中は消す（操作の邪魔になるため）。
- */
-const articleBadge = (slide) =>
-  slide.articleUrl
-    ? `<style>
-#to-article{position:fixed;top:12px;right:12px;z-index:9999;padding:6px 12px;
-border:1px solid rgba(128,128,128,.4);border-radius:999px;background:rgba(255,255,255,.92);
-color:#111;font:500 13px/1 system-ui,sans-serif;text-decoration:none;backdrop-filter:blur(4px)}
-#to-article:hover{border-color:#0645ad;color:#0645ad}
-:fullscreen #to-article,body:fullscreen #to-article{display:none}
-@media print{#to-article{display:none}}</style>
-<a id="to-article" href="${slide.articleUrl}">記事版を読む &rarr;</a>`
-    : "";
-
-const addSeo = (html, slide) =>
-  injectHead(
-    html,
-    renderHead({
-      site,
-      title: `${slide.title} | ${site.title}`,
-      description: slide.description,
-      pathname: slide.path,
-      type: "article",
-      image: slide.image,
-      publishedAt: slide.date,
-      modifiedAt: slide.updated,
-      jsonLd: [
-        presentationSchema(site, slide),
-        breadcrumbSchema(site, [
-          { name: "Slides", path: "/" },
-          { name: slide.title, path: slide.path },
-        ]),
-      ],
-    }),
-  );
 
 /** HTML が参照しているローカルのパスを集める（data: や http: は除く）。 */
 const localRefs = (html) => {
@@ -207,38 +152,6 @@ const copyThemeAssets = () => {
   fs.cpSync(from, path.join(distDir, "assets"), { recursive: true });
 };
 
-/** Marp。テーマ gdg はリポジトリの .marp/gdg.css から読み込む。 */
-const buildMarp = (srcDir, outDir) => {
-  execFileSync(
-    marpBin,
-    [
-      "--allow-local-files",
-      "--theme-set",
-      gdgTheme,
-      "--html",
-      path.join(srcDir, "slide.md"),
-      "-o",
-      path.join(outDir, "index.html"),
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-};
-
-/**
- * ippon-slides。
- *
- * outDir には出力先ではなく srcDir を渡す。render は画像を
- * `relative(outDir, 実ファイル)` に書き換えるので、本物の出力先を渡すと
- * `../../../../slides/speakerdeck/.../img/x.png` という dist の外を指すパスになり、
- * ローカルのファイルとして開く分には繋がってもサイトからは必ず死ぬ。
- * srcDir 基準なら `img/x.png` のまま残り、copyImages が隣に置いた img/ と一致する。
- */
-const buildIppon = (srcDir, outDir) => {
-  const md = fs.readFileSync(path.join(srcDir, "slide.md"), "utf8");
-  const { html } = render(md, { baseDir: srcDir, outDir: srcDir });
-  fs.writeFileSync(path.join(outDir, "index.html"), html);
-};
-
 /**
  * 出力 HTML がローカルに参照しているファイルのうち、dist に無いものを返す。
  *
@@ -289,11 +202,7 @@ const build = () => {
         fs.writeFileSync(outFile, html);
         reused += 1;
       } else {
-        if (slide.renderer === "marp") buildMarp(srcDir, outDir);
-        else buildIppon(srcDir, outDir);
-        html = addSeo(fs.readFileSync(outFile, "utf8"), slide);
-        const badge = articleBadge(slide);
-        if (badge) html = html.replace(/<\/body>/i, `${badge}\n</body>`);
+        html = renderDeckHtml(slide, srcDir);
         fs.writeFileSync(outFile, html);
         fs.mkdirSync(cacheDir, { recursive: true });
         fs.writeFileSync(cached, html);

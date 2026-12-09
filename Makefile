@@ -28,6 +28,15 @@ slide:
 	echo "Built $$project_dir/index.html" && \
 	echo "Built $$project_dir/outputs/$$project_name.pdf"
 
+# Usage: make dev
+# Starts both dev servers with private slides/articles included.
+# slides: http://localhost:5173 / articles: http://localhost:5174 (Ctrl-C stops both)
+dev:
+	@trap 'kill 0' INT TERM EXIT; \
+	(cd apps/slides && bun run dev -- --port 5173) & \
+	(cd apps/articles && bun run dev -- --port 5174) & \
+	wait
+
 # Swallow the content-name so make doesn't treat it as an unknown target.
 %:
 	@:

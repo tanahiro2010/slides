@@ -17,6 +17,9 @@ const site = JSON.parse(
   fs.readFileSync(fileURLToPath(new URL("../site.config.json", import.meta.url)), "utf8"),
 );
 
+// 開発時だけ、非公開のデッキも一覧に載せる（private タグ付き）。本番ビルドでは付けない。
+const includePrivate = process.env.INCLUDE_PRIVATE === "1";
+
 const slides = {
   slides: {
     path: "slides/slides",
@@ -74,7 +77,7 @@ const isPublished = (md) => {
 /** 隣の article.md が公開済みか。公開されていれば記事へのリンクを出す。 */
 const hasPublishedArticle = (dir) => {
   const file = path.join(dir, "article.md");
-  return fs.existsSync(file) && isPublished(fs.readFileSync(file, "utf8"));
+  return fs.existsSync(file) && (includePrivate || isPublished(fs.readFileSync(file, "utf8")));
 };
 
 let skipped = 0;
@@ -94,7 +97,8 @@ const getSlides = () => {
       // published が true のデッキだけ出す。記事と同じで、書き忘れは非公開に倒す。
       // main.py が作った雛形のまま（# Slide Title / - Point 1）が
       // 公開されてしまっていたので入れた。
-      if (!isPublished(fs.readFileSync(file, "utf8"))) {
+      const published = isPublished(fs.readFileSync(file, "utf8"));
+      if (!published && !includePrivate) {
         skipped += 1;
         return;
       }
@@ -108,6 +112,7 @@ const getSlides = () => {
       group.slides.push({
         name: folder,
         slug: meta.slug,
+        private: !published,
         // OGP カードの見出し。長いタイトルは card に収まらないので
         // frontmatter の summary を優先する。
         summary: meta.frontmatter.summary || "",

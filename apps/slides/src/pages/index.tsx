@@ -6,6 +6,8 @@ type Slide = {
   /** 一覧と OGP に出す見出し。build.js が summary と title から決める。 */
   heading: string;
   date: string;
+  /** 開発時のみ出る非公開エントリ。 */
+  private?: boolean;
   updated: string;
   path: string;
 };
@@ -70,7 +72,9 @@ const Index = () => (
         <ul className="slide-list">
           {section.slides.map((slide) => (
             <li key={slide.slug}>
-              <a href={slide.path}>{slide.heading}</a> <span className="meta">{slide.date}</span>
+              <a href={slide.path}>{slide.heading}</a>
+              {slide.private && <span className="tag-private">private</span>}{" "}
+              <span className="meta">{slide.date}</span>
             </li>
           ))}
         </ul>
