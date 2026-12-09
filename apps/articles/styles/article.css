@@ -8,6 +8,22 @@
   --bg: #fff;
   --link: #0645ad;
   --code-bg: #f6f6f6;
+  --surface: #fff;
+  --error: #c00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --text: #e8e8e8;
+    --muted: #9a9a9a;
+    --border: #333;
+    --bg: #121212;
+    --link: #7ab4ff;
+    --code-bg: #1e1e1e;
+    --surface: #1a1a1a;
+    --error: #ff6b6b;
+  }
 }
 
 * {
@@ -154,7 +170,7 @@ footer {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   text-align: center;
   overflow-x: auto;
 }
@@ -168,8 +184,8 @@ footer {
 }
 
 .prose .math-error {
-  border-color: #c00;
-  color: #c00;
+  border-color: var(--error);
+  color: var(--error);
 }
 
 /* 記事上部・下部のナビゲーション。長い本文の行き止まりを作らない。 */
@@ -205,7 +221,7 @@ footer {
   height: 44px;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   font-size: 1.1rem;
   line-height: 1;
@@ -226,5 +242,14 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   #to-top {
     transition: none;
+  }
+}
+
+/* Shiki は dark テーマの色を --shiki-dark に持っているので、ダーク時に切り替える。 */
+@media (prefers-color-scheme: dark) {
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
   }
 }

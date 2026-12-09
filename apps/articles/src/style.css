@@ -8,6 +8,21 @@
   --border: #ddd;
   --bg: #fff;
   --link: #0645ad;
+  --tag-border: #c98a1b;
+  --tag-text: #8a5a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --text: #e8e8e8;
+    --muted: #9a9a9a;
+    --border: #333;
+    --bg: #121212;
+    --link: #7ab4ff;
+    --tag-border: #b9852b;
+    --tag-text: #e5b25d;
+  }
 }
 
 * {
@@ -147,4 +162,15 @@ main footer {
   padding-top: 1.6rem;
   border-top: 1px solid var(--border);
   color: var(--muted);
+}
+
+/* 開発時だけ出る非公開エントリの目印。 */
+.tag-private {
+  align-self: center;
+  padding: 0 0.5em;
+  border: 1px solid var(--tag-border);
+  border-radius: 999px;
+  color: var(--tag-text);
+  font-size: 0.75rem;
+  line-height: 1.6;
 }
