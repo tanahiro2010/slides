@@ -1,0 +1,6 @@
+{
+  "name": "ufw-claims-sandbox",
+  "private": true,
+  "type": "module",
+  "scripts": { "verify": "bun run src/run.ts" }
+}
