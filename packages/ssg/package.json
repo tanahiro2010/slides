@@ -9,7 +9,9 @@
     "./routes": "./src/routes.ts",
     "./frontmatter": "./src/frontmatter.js",
     "./head": "./src/head.js",
-    "./ogimage": "./src/ogimage.js"
+    "./ogimage": "./src/ogimage.js",
+    "./list": "./src/list.tsx",
+    "./list.css": "./styles/list.css"
   },
   "dependencies": {
     "@fontsource/noto-sans-jp": "^5.3.1",

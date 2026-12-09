@@ -157,7 +157,24 @@ main footer {
   }
 }
 
-/* 開発時だけ出る非公開エントリの目印。 */
+.empty {
+  margin-top: 3rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* 行末のラベル。private は開発時だけ出る非公開エントリの目印。 */
+.tag {
+  align-self: center;
+  padding: 0 0.5em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
 .tag-private {
   align-self: center;
   padding: 0 0.5em;
@@ -166,4 +183,18 @@ main footer {
   color: var(--tag-text);
   font-size: 0.75rem;
   line-height: 1.6;
+}
+
+/* ページ送り。リンクを並べるだけ。 */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1rem;
+  margin-top: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager [aria-current="page"] {
+  font-weight: 700;
 }
