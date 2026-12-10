@@ -109,7 +109,7 @@ ClarkとChalmersが1998年に発表したThe Extended Mindという論文には�
 
 ## 5. その怠惰の、副作用
 
-薬に副作用があるように、この怠惰にも副作用があります。ここからが、この記事で一番時間をかけて調べた部分です。論点を4つに分けます。
+薬に副作用があるように、この怠惰にも副作用があります。ここからが、この記事で一番時間をかけて調べた部分です。論点を3つに分けます。
 
 **技術への依存と支援の違い**です。WHOとUNICEFが2022年に出したGlobal report on assistive technologyには、次の原則が明記されています。
 
@@ -118,10 +118,6 @@ ClarkとChalmersが1998年に発表したThe Extended Mindという論文には�
 利用者は受動的なサービス受給者ではなく、パートナーとして扱われるべきだという立場です。一方で、この報告書の本文に「依存」や「パターナリズム」という単語そのものは出てきません。ここは宿題です。依存と支援を明確に対比させる議論は、別の学術的な文献にあります。
 
 **本人の自律性**です。障害者権利条約の第12条は、障害のある人が他の人と平等に法的能力を持つことを定め、「本人の意思及び選好を尊重する」ことをセーフガードの要件としています。技術によって支援されることを、本人が望んでいるとは限りません。支援そのものを目的化すると、本人の選択を飛び越えてしまう危険があります。
-
-**プライバシー**です。BuolamwiniとGebruが2018年に発表したGender Shadesという論文は、商用の顔認識APIを3社比較しています。暗い肌色の女性に対する誤り率はMicrosoftで20.8%、Face++で34.5%、IBMで34.7%だったのに対し、明るい肌色の男性に対する誤り率はどの社も1%未満でした。差は歴然です。
-
-GDPR第9条が生体データを特別カテゴリーの個人データとして扱い、本人の明示的な同意を原則として要求しているのと同じように、日本でも個人情報保護委員会が2023年3月に公表した資料で、顔の特徴データは「個人識別符号」に当たるとされています。照合用のデータベースに登録する場合、原則としてあらかじめ本人の同意が必要です。ここで言う「本人」は、グラスの使用者ではなく、撮影され登録される側の人物です。名前を覚えるために他人の顔情報を扱うことは、この同意を抜きにして正当化できません。
 
 **健康への影響**です。NICEのEvidence Standards Frameworkがデジタルヘルス技術の与えるリスクに応じて要求するエビデンスの量を段階的に増やす枠組みを2018年に作ったのと同じように、FDAのDigital Health Center of Excellenceも、新しい技術を無条件に認めるのではなくリスクに応じて証拠を積み上げるという考え方で、規制の柔軟化を進めています。
 
@@ -155,7 +151,7 @@ E.D.I.T.Hを例にすると、顔認識で名前を表示する機能そのも�
 
 努力を減らすこと自体は、悪ではありません。エンジニアにとっての怠惰は、繰り返す面倒を減らすための、逆説的な美徳です。それだけです。
 
-しかし、努力を減らすこと自体が健康を保証するわけでもありません。記憶を外部化する効果は研究としてまだ途上で、プライバシーや自律性という論点は、技術の便利さだけでは解決しません。
+しかし、努力を減らすこと自体が健康を保証するわけでもありません。記憶を外部化する効果は研究としてまだ途上で、自律性という論点は、技術の便利さだけでは解決しません。
 
 E.D.I.T.Hは人の名前を覚える負担を技術で肩代わりしようとする小さな実験で、この実験が向き合っているのは顔認識の精度でもHUDの表示方法でもなく、「何を人間自身が行うべきで、それを誰が決めるのか」という問いだと考えています。
 
@@ -173,9 +169,6 @@ E.D.I.T.Hは人の名前を覚える負担を技術で肩代わりしようと�
 - Clark A, Chalmers D. "The Extended Mind." Analysis, 1998 — オットーとノートの思考実験
 - [WHO/UNICEF Global report on assistive technology](https://www.who.int/publications/i/item/9789240049451) — 支援技術利用者を「パートナー」として扱う原則
 - [CRPD 第12条](https://www.un.org/development/desa/disabilities/convention-on-the-rights-of-persons-with-disabilities/article-12-equal-recognition-before-the-law.html) — 障害のある人の法的能力と意思・選好の尊重
-- Buolamwini J, Gebru T. "Gender Shades." PMLR Vol.81, 2018 — 商用顔認識APIの誤認識率の偏り
-- [GDPR 第9条](https://gdpr-info.eu/art-9-gdpr/) — 生体データの特別カテゴリーと同意
-- [個人情報保護委員会「犯罪予防や安全確保のための顔識別機能付きカメラシステムの利用について」](https://www.ppc.go.jp/files/pdf/kaoshikibetsu_camera_system.pdf)（2023年3月）— 顔特徴データと要配慮個人情報の扱い
 - [NICE Evidence Standards Framework for Digital Health Technologies](https://www.nice.org.uk/about/what-we-do/our-programmes/evidence-standards-framework-for-digital-health-technologies) — リスクに応じた段階的なエビデンス要求
 - [FDA Digital Health Center of Excellence](https://www.fda.gov/medical-devices/digital-health-center-excellence/about-digital-health-center-excellence)
 - [Cochrane CD009627](https://www.cochrane.org/evidence/CD009627_assistive-technology-memory-support-dementia) — 認知症の記憶支援技術に関する系統的レビュー
