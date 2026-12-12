@@ -4,12 +4,12 @@ description: A million possible futures. Only one reality.
 author: 田中博悠 / tanahiro2010
 date: "2026-12-13"
 slug: human-production
-published: false
+published: true
 ---
 
 ::title::
 
-# Humanity is not production-ready.
+# Humanity is not production-ready
 
 A million possible futures. Only one reality.
 
