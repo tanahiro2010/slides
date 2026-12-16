@@ -1,5 +1,6 @@
 // Markdown の frontmatter から slug / title / date を取り出す。slide.md と
-// article.md の両方で使う。
+// article.md の両方で使う。slides/html のデッキは slide.html に frontmatter を
+// 書けないので、代わりに meta.json を同じ形で読む。
 //
 // 足りないぶんは自動で補う。中央に一覧を持たないので、デッキのフォルダを
 // 足せばそれだけでサイトに載る。
@@ -37,6 +38,23 @@ export const parseFrontmatter = (md) => {
   }
   return fields;
 };
+
+/** meta.json を frontmatter と同じ「文字列の辞書」にする。`published: true` も "true" で揃う。 */
+const parseJsonMeta = (text) =>
+  Object.fromEntries(Object.entries(JSON.parse(text)).map(([key, value]) => [key, String(value)]));
+
+/** slide.md の frontmatter か meta.json を読む。どちらも文字列の辞書で返る。 */
+export const readMeta = (file) => {
+  const text = fs.readFileSync(file, "utf8");
+  return file.endsWith(".json") ? parseJsonMeta(text) : parseFrontmatter(text);
+};
+
+/** published が true か。書き忘れは非公開に倒す。 */
+export const isPublishedMeta = (file) => readMeta(file).published?.toLowerCase() === "true";
+
+/** デッキのメタ情報の置き場。Markdown のデッキは slide.md、HTML のデッキは meta.json。 */
+export const findDeckMeta = (dir) =>
+  ["slide.md", "meta.json"].map((name) => path.join(dir, name)).find((f) => fs.existsSync(f));
 
 /** その Markdown が最初にコミットされた日。リネームも追う。 */
 const gitAddedDate = (repoRoot, relPath) => {
@@ -93,6 +111,7 @@ const newestMtime = (repoRoot, relPaths) => {
 /** その成果物を構成するファイル。画像を差し替えたら更新扱いにしたい。 */
 const ownedPaths = (relDir, relFile) => [
   relFile,
+  `${relDir}/slide.html`,
   `${relDir}/img`,
   `${relDir}/images`,
   `${relDir}/assets`,
@@ -109,11 +128,10 @@ const toUtc = (iso) => {
  * @param {string} args.repoRoot リポジトリのルート
  * @param {string} args.relDir   リポジトリ相対のフォルダ（例 slides/speakerdeck/foo）
  * @param {string} args.folder   フォルダ名。slug / title のフォールバックに使う
- * @param {string} args.file     読む Markdown の絶対パス（slide.md か article.md）
+ * @param {string} args.file     読むメタ情報の絶対パス（slide.md / article.md / meta.json）
  */
 export const readDocMeta = ({ repoRoot, relDir, folder, file }) => {
-  const md = fs.readFileSync(file, "utf8");
-  const fm = parseFrontmatter(md);
+  const fm = readMeta(file);
   const relFile = `${relDir}/${path.basename(file)}`;
 
   const date =

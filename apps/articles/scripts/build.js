@@ -9,7 +9,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { normalizeDate, readDocMeta } from "@tanahiro2010/ssg/frontmatter";
+import {
+  findDeckMeta,
+  isPublishedMeta,
+  normalizeDate,
+  readDocMeta,
+} from "@tanahiro2010/ssg/frontmatter";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const outFile = fileURLToPath(new URL("../src/data/articles.json", import.meta.url));
@@ -20,28 +25,26 @@ const site = JSON.parse(
 // 開発時だけ、非公開の記事も一覧に載せる（private タグ付き）。本番ビルドでは付けない。
 const includePrivate = process.env.INCLUDE_PRIVATE === "1";
 
-const GROUPS = ["slides/slides", "slides/speakerdeck"];
+const GROUPS = ["slides/slides", "slides/speakerdeck", "slides/html"];
 
 const isPublished = (value) => String(value).trim().toLowerCase() === "true";
 
-/** 隣の slide.md が公開されているか。非公開ならスライドへのリンクを出さない。 */
+/** 隣のデッキ（slide.md か meta.json）が公開されているか。非公開ならスライドへのリンクを出さない。 */
 const isPublishedSlide = (dir) => {
-  const file = path.join(dir, "slide.md");
-  if (!fs.existsSync(file)) return false;
-  const fm = fs.readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  return includePrivate || Boolean(fm && /^published:\s*true\s*$/m.test(fm[1]));
+  const file = findDeckMeta(dir);
+  return Boolean(file) && (includePrivate || isPublishedMeta(file));
 };
 
 /**
- * 隣の slide.md のメタ情報。slug と date はデッキから借りる。
+ * 隣のデッキ（slide.md か meta.json）のメタ情報。slug と date はデッキから借りる。
  *
  * article.md は main.py がプロジェクト作成時に空ファイルとして置くので、
  * その git 追加日は「記事を書いた日」でも「登壇した日」でもない。
  * 実際、登壇より前の日付になっているものもある。
  */
 const slideMetaOf = (repoRoot, relDir, folder, dir) => {
-  const file = path.join(dir, "slide.md");
-  if (!fs.existsSync(file)) return { frontmatter: {} };
+  const file = findDeckMeta(dir);
+  if (!file) return { frontmatter: {} };
   return readDocMeta({ repoRoot, relDir, folder, file });
 };
 

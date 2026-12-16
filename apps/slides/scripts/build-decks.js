@@ -10,7 +10,7 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderDeckHtml } from "./deck-page.js";
+import { renderDeckHtml, sourceFileOf } from "./deck-page.js";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const distDir = fileURLToPath(new URL("../dist", import.meta.url));
@@ -61,7 +61,7 @@ const deckHash = (srcDir, slide) =>
     .createHash("sha256")
     .update(RENDERER_STAMP)
     .update("\0")
-    .update(fs.readFileSync(path.join(srcDir, "slide.md")))
+    .update(fs.readFileSync(path.join(srcDir, sourceFileOf(slide))))
     .update("\0")
     // タイトルや説明文は meta に入るので、変われば HTML も変わる。
     .update(JSON.stringify(slide))

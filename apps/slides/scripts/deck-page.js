@@ -105,9 +105,18 @@ const buildIppon = (srcDir) => {
   return render(md, { baseDir: srcDir, outDir: srcDir }).html;
 };
 
+/** デッキの本体ファイル。html は手書きの slide.html をそのまま使う。 */
+export const sourceFileOf = (slide) => (slide.renderer === "html" ? "slide.html" : "slide.md");
+
+const RENDERERS = {
+  marp: buildMarp,
+  ippon: buildIppon,
+  html: (srcDir) => fs.readFileSync(path.join(srcDir, "slide.html"), "utf8"),
+};
+
 /** レンダラが吐いた HTML に、SEO 用の meta と記事版へのバッジを足して返す。 */
 export const renderDeckHtml = (slide, srcDir) => {
-  const html = slide.renderer === "marp" ? buildMarp(srcDir) : buildIppon(srcDir);
+  const html = RENDERERS[slide.renderer](srcDir);
   const badge = articleBadge(slide);
   const seo = addSeo(html, slide);
   return badge ? seo.replace(/<\/body>/i, `${badge}\n</body>`) : seo;

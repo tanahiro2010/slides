@@ -2,11 +2,14 @@ import os
 import sys
 import json
 import hashlib
+import shutil
 import subprocess
 from datetime import date
 
 CACHE_PATH = os.path.join(os.getcwd(), "cache.json")
-PROJECT_ROOTS = ("slides/speakerdeck", "slides/slides")
+PROJECT_ROOTS = ("slides/speakerdeck", "slides/slides", "slides/html")
+HTML_TYPE = 2
+HTML_TEMPLATE = os.path.join("slides", "html", "_template", "slide.html")
 
 DRAFT_CONTENT = """# {name}
 
@@ -61,6 +64,13 @@ ARTIFACTS = {
     "directory": ["outputs", "sandbox", "codelab"],
 }
 
+# slides/html は slide.md を持たない。frontmatter の代わりに meta.json を置き、
+# slide.html は _template からコピーする。
+HTML_META_FILE = {
+    "name": "meta.json",
+    "content": '{{\n  "title": "{name}",\n  "description": "",\n  "author": "",\n  "date": "{today}",\n  "slug": "{slug}",\n  "published": false\n}}\n',
+}
+
 ARGUMENTS = {
     "--create": {
         "description": "Create a new project structure with predefined files and directories.",
@@ -91,8 +101,16 @@ def create_project_structure():
             "日本語のままだと URL がパーセントエンコードされるので、"
             "あとで slide.md の slug を直してください。"
         )
-    proj_type = input("Enter the project type (speakerdeck: 0 /slides: 1): ").strip().lower()
-    proj_path = os.path.join(current_directory, PROJECT_ROOTS[int(proj_type)], proj_name)
+    proj_type = int(
+        input("Enter the project type (speakerdeck: 0 /slides: 1 /html: 2): ").strip()
+    )
+    proj_path = os.path.join(current_directory, PROJECT_ROOTS[proj_type], proj_name)
+    is_html = proj_type == HTML_TYPE
+    files = (
+        [HTML_META_FILE if f["name"] == "slide.md" else f for f in ARTIFACTS["file"]]
+        if is_html
+        else ARTIFACTS["file"]
+    )
 
     if not os.path.exists(proj_path):
         os.makedirs(proj_path)
@@ -102,7 +120,11 @@ def create_project_structure():
             os.makedirs(dir_path)
             print(f"Directory '{directory}' created at: {dir_path}")
 
-        for file in ARTIFACTS["file"]:
+        if is_html:
+            shutil.copy(HTML_TEMPLATE, os.path.join(proj_path, "slide.html"))
+            print(f"File 'slide.html' copied from: {HTML_TEMPLATE}")
+
+        for file in files:
             file_path = os.path.join(proj_path, file["name"])
             with open(file_path, "w", encoding="utf-8") as f:
                 if "content" in file:
@@ -141,8 +163,6 @@ def delete_project_structure():
             f"Are you sure you want to delete the project '{proj_name}'? This action cannot be undone. (yes/no): "
         )
         if confirm.lower() == "yes":
-            import shutil
-
             shutil.rmtree(proj_path)
             print(f"Project directory '{proj_name}' has been deleted.")
         else:
@@ -155,7 +175,8 @@ def delete_project_structure():
 
 def export_marp():
     projects = []
-    for project_root in PROJECT_ROOTS:
+    # slides/html は手書きの HTML なので PDF 化の対象ではない。
+    for project_root in PROJECT_ROOTS[:HTML_TYPE]:
         root_path = os.path.join(os.getcwd(), project_root)
         if not os.path.isdir(root_path):
             continue

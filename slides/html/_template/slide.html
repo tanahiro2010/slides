@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- title / description / OGP はビルドが meta.json から差し込む。ここの <title> は差し替えられる。 -->
+    <title>Slide Title</title>
+    <style>
+      /* ---- 共通部分: 触らない ------------------------------------------------ */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      /* 1280x720 の舞台を、画面に収まる大きさまで拡縮する。 */
+      #stage {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 1280px;
+        height: 720px;
+        transform: translate(-50%, -50%) scale(var(--scale, 1));
+      }
+      .slide {
+        display: none;
+        position: absolute;
+        inset: 0;
+        padding: 64px 80px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .slide.active {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .note {
+        display: none;
+      }
+      #progress {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        height: 4px;
+        width: calc(var(--progress, 0) * 100%);
+        background: var(--accent);
+      }
+      @media print {
+        @page {
+          size: 1280px 720px;
+          margin: 0;
+        }
+        html,
+        body {
+          overflow: visible;
+          height: auto;
+        }
+        #stage {
+          position: static;
+          transform: none;
+        }
+        .slide {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          position: relative;
+          width: 1280px;
+          height: 720px;
+          break-after: page;
+        }
+        #progress {
+          display: none;
+        }
+      }
+
+      /* ---- デザイン: ここから自由に書き換える -------------------------------- */
+      :root {
+        --bg: #ffffff;
+        --fg: #1a1a1a;
+        --muted: #666666;
+        --accent: #0645ad;
+        font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #15171a;
+          --fg: #e8e8e8;
+          --muted: #9aa0a6;
+          --accent: #7fb2ff;
+        }
+      }
+      h1 {
+        font-size: 72px;
+        line-height: 1.25;
+        margin: 0 0 24px;
+      }
+      h2 {
+        font-size: 52px;
+        margin: 0 0 32px;
+      }
+      p,
+      li {
+        font-size: 36px;
+        line-height: 1.6;
+      }
+      .center {
+        align-items: center;
+        text-align: center;
+      }
+      .muted {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="stage">
+      <section class="slide center">
+        <h1>Slide Title</h1>
+        <p class="muted">tanahiro2010</p>
+        <aside class="note">ここに発表で話す原稿を書く。画面には出ない。</aside>
+      </section>
+
+      <section class="slide">
+        <h2>見出し</h2>
+        <ul>
+          <li>Point 1</li>
+          <li>Point 2</li>
+        </ul>
+      </section>
+    </main>
+    <div id="progress"></div>
+
+    <script>
+      /* ---- 共通部分: 触らない ------------------------------------------------ */
+      const slides = [...document.querySelectorAll(".slide")];
+      let current = 0;
+
+      const show = (index) => {
+        current = Math.min(Math.max(index, 0), slides.length - 1);
+        slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
+        document.documentElement.style.setProperty(
+          "--progress",
+          slides.length > 1 ? current / (slides.length - 1) : 1,
+        );
+        history.replaceState(null, "", `#${current + 1}`);
+      };
+
+      const fit = () => {
+        const scale = Math.min(innerWidth / 1280, innerHeight / 720);
+        document.documentElement.style.setProperty("--scale", scale);
+      };
+
+      const toggleFullscreen = () =>
+        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+      const KEYS = {
+        ArrowRight: () => show(current + 1),
+        ArrowDown: () => show(current + 1),
+        PageDown: () => show(current + 1),
+        " ": () => show(current + 1),
+        ArrowLeft: () => show(current - 1),
+        ArrowUp: () => show(current - 1),
+        PageUp: () => show(current - 1),
+        Home: () => show(0),
+        End: () => show(slides.length - 1),
+        f: toggleFullscreen,
+      };
+
+      addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const action = KEYS[event.key];
+        if (!action) return;
+        event.preventDefault();
+        action();
+      });
+      addEventListener("resize", fit);
+
+      fit();
+      show(Number(location.hash.slice(1)) - 1 || 0);
+    </script>
+  </body>
+</html>

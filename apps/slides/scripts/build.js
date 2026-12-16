@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readDocMeta } from "@tanahiro2010/ssg/frontmatter";
+import { findDeckMeta, isPublishedMeta, readDocMeta } from "@tanahiro2010/ssg/frontmatter";
 
 // This script lives in <repo>/apps/slides/scripts, so resolve the slide folders
 // against the repo root rather than whatever directory node was started in.
@@ -29,6 +29,12 @@ const slides = {
   speakerdecks: {
     path: "slides/speakerdeck",
     renderer: "marp",
+    slides: [],
+  },
+  // 手書きの slide.html。メタ情報は frontmatter の代わりに meta.json に書く。
+  htmls: {
+    path: "slides/html",
+    renderer: "html",
     slides: [],
   },
 };
@@ -68,16 +74,10 @@ const excerptOf = (md) => {
   return "";
 };
 
-/** frontmatter の published が true か。記事側と同じ判定。 */
-const isPublished = (md) => {
-  const fm = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  return Boolean(fm && /^published:\s*true\s*$/m.test(fm[1]));
-};
-
 /** 隣の article.md が公開済みか。公開されていれば記事へのリンクを出す。 */
 const hasPublishedArticle = (dir) => {
   const file = path.join(dir, "article.md");
-  return fs.existsSync(file) && (includePrivate || isPublished(fs.readFileSync(file, "utf8")));
+  return fs.existsSync(file) && (includePrivate || isPublishedMeta(file));
 };
 
 let skipped = 0;
@@ -86,18 +86,19 @@ const getSlides = () => {
   Object.keys(slides).forEach((key) => {
     const group = slides[key];
     const dir = path.join(repoRoot, group.path);
+    if (!fs.existsSync(dir)) return;
     const folders = fs
       .readdirSync(dir)
       .filter((file) => fs.statSync(path.join(dir, file)).isDirectory());
 
     folders.forEach((folder) => {
-      const file = path.join(dir, folder, "slide.md");
-      if (!fs.existsSync(file)) return;
+      const file = findDeckMeta(path.join(dir, folder));
+      if (!file) return;
 
       // published が true のデッキだけ出す。記事と同じで、書き忘れは非公開に倒す。
       // main.py が作った雛形のまま（# Slide Title / - Point 1）が
       // 公開されてしまっていたので入れた。
-      const published = isPublished(fs.readFileSync(file, "utf8"));
+      const published = isPublishedMeta(file);
       if (!published && !includePrivate) {
         skipped += 1;
         return;
@@ -128,7 +129,7 @@ const getSlides = () => {
           : "",
         description:
           meta.frontmatter.description ||
-          excerptOf(fs.readFileSync(file, "utf8")) ||
+          (file.endsWith(".md") && excerptOf(fs.readFileSync(file, "utf8"))) ||
           `${meta.title} ― tanahiro2010 の発表スライド`,
         title: meta.title,
         date: meta.date,
@@ -153,7 +154,8 @@ const build = () => {
   fs.writeFileSync(outFile, JSON.stringify(slides, null, 2));
   console.log(
     `wrote ${path.relative(repoRoot, outFile)} ` +
-      `(slides: ${slides.slides.slides.length}, speakerdecks: ${slides.speakerdecks.slides.length}` +
+      `(slides: ${slides.slides.slides.length}, speakerdecks: ${slides.speakerdecks.slides.length}, ` +
+      `htmls: ${slides.htmls.slides.length}` +
       `${skipped ? `, 非公開: ${skipped}` : ""})`,
   );
 };
