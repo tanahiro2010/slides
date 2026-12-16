@@ -79,6 +79,107 @@
         }
       }
 
+      /* 発表者ビュー（?presenter）と、その中のプレビュー（?embed）。 */
+      html[data-mode="embed"] #progress {
+        display: none;
+      }
+      html[data-mode="presenter"] #stage,
+      html[data-mode="presenter"] #progress {
+        display: none;
+      }
+      #presenter {
+        display: grid;
+        grid-template-columns: 3fr 2fr;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 16px 20px;
+        height: 100vh;
+        padding: 16px 20px 20px;
+        color: #ece6dc;
+        background: #171717;
+        font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      #presenter [hidden] {
+        display: none !important;
+      }
+      #presenter header {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 18px;
+      }
+      #presenter .p-count {
+        font-weight: 700;
+      }
+      #presenter .p-timer {
+        font: 700 40px/1 ui-monospace, monospace;
+        color: #f2c78f;
+      }
+      #presenter .p-clock {
+        font: 400 22px/1 ui-monospace, monospace;
+        color: #a8a093;
+      }
+      #presenter .p-keys {
+        margin-left: auto;
+        font-size: 14px;
+        color: #8a8275;
+      }
+      #presenter button {
+        padding: 6px 12px;
+        font: inherit;
+        font-size: 14px;
+        color: inherit;
+        background: #2a2622;
+        border: 1px solid #4a433b;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #presenter iframe {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        border-radius: 6px;
+        background: #000;
+        pointer-events: none;
+      }
+      #presenter .p-side {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        gap: 10px;
+        min-height: 0;
+      }
+      #presenter .p-next-label {
+        margin: 0;
+        font-size: 15px;
+        color: #a8a093;
+      }
+      #presenter .p-end {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 16 / 9;
+        border: 1px dashed #4a433b;
+        border-radius: 6px;
+        color: #8a8275;
+      }
+      #presenter .p-note {
+        overflow: auto;
+        padding: 14px 18px;
+        font-size: 21px;
+        line-height: 1.75;
+        background: #221f1c;
+        border-radius: 8px;
+      }
+      #presenter .p-note p {
+        margin: 0 0 0.8em;
+      }
+      /* 読み上げない指示（「一拍」「押したら飛ばす」など）は <p class="cue"> に書く。 */
+      #presenter .p-note .cue {
+        font-size: 17px;
+        line-height: 1.6;
+        color: #d9b38c;
+      }
+
       /* ---- デザイン: ここから自由に書き換える -------------------------------- */
       :root {
         --bg: #ffffff;
@@ -123,7 +224,10 @@
       <section class="slide center">
         <h1>Slide Title</h1>
         <p class="muted">tanahiro2010</p>
-        <aside class="note">ここに発表で話す原稿を書く。画面には出ない。</aside>
+        <aside class="note">
+          <p>ここに発表で話す原稿を書く。画面には出ない。p キーで開く発表者ビューに表示される。</p>
+          <p class="cue">▶ 読み上げない指示は class="cue" の段落に書く。</p>
+        </aside>
       </section>
 
       <section class="slide">
@@ -138,10 +242,19 @@
 
     <script>
       /* ---- 共通部分: 触らない ------------------------------------------------ */
+      // 投影画面（通常）、発表者ビュー（?presenter）、発表者ビューの中のプレビュー（?embed）の 3 つで動く。
+      const params = new URLSearchParams(location.search);
+      const mode = params.has("presenter") ? "presenter" : params.has("embed") ? "embed" : "main";
+      document.documentElement.dataset.mode = mode;
+
       const slides = [...document.querySelectorAll(".slide")];
       let current = 0;
+      let started = false;
 
+      // ページが変わったら window に "slidechange"（detail: { from, to }）を出す。
+      // デザイン側の演出はこれを受けて動かす。最初の表示では出さない。
       const show = (index) => {
+        const from = current;
         current = Math.min(Math.max(index, 0), slides.length - 1);
         slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
         document.documentElement.style.setProperty(
@@ -149,6 +262,9 @@
           slides.length > 1 ? current / (slides.length - 1) : 1,
         );
         history.replaceState(null, "", `#${current + 1}`);
+        if (started && from !== current) {
+          dispatchEvent(new CustomEvent("slidechange", { detail: { from, to: current } }));
+        }
       };
 
       const fit = () => {
@@ -158,6 +274,9 @@
 
       const toggleFullscreen = () =>
         document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+      const openPresenter = () =>
+        window.open(`${location.pathname}?presenter#${current + 1}`, `presenter:${location.pathname}`, "popup,width=1280,height=800");
 
       const KEYS = {
         ArrowRight: () => show(current + 1),
@@ -171,6 +290,7 @@
         End: () => show(slides.length - 1),
         f: toggleFullscreen,
       };
+      if (mode === "main") KEYS.p = openPresenter;
 
       addEventListener("keydown", (event) => {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -183,6 +303,85 @@
 
       fit();
       show(Number(location.hash.slice(1)) - 1 || 0);
+      started = true;
+
+      // ---- 投影画面と発表者ビューの同期 ---------------------------------------
+      // どちらでページを送っても、もう片方が同じページに追いつく。
+      const channel = mode === "embed" ? null : new BroadcastChannel(`slides:${location.pathname}`);
+      addEventListener("slidechange", () => channel?.postMessage({ type: "index", index: current }));
+      channel?.addEventListener("message", ({ data }) => {
+        if (data.type === "index" && data.index !== current) show(data.index);
+        if (data.type === "hello" && mode === "main") channel.postMessage({ type: "index", index: current });
+      });
+
+      // プレビューは URL の # が変わったらそのページを出す。file:// で開いても動くように、
+      // 発表者ビューは iframe の中の関数を直接呼ばず、# だけを書き換える。
+      if (mode === "embed") {
+        addEventListener("hashchange", () => show(Number(location.hash.slice(1)) - 1 || 0));
+      }
+
+      // ---- 発表者ビュー -------------------------------------------------------
+      if (mode === "presenter") {
+        document.title = `発表者ビュー — ${document.title}`;
+        const root = document.createElement("div");
+        root.id = "presenter";
+        root.innerHTML = `
+          <header>
+            <span class="p-count"></span>
+            <span class="p-timer">00:00</span>
+            <button type="button" class="p-reset">タイマーをリセット（r）</button>
+            <span class="p-clock"></span>
+            <span class="p-keys">← → でめくる ／ 投影画面と同期</span>
+          </header>
+          <div class="p-current"><iframe title="現在のページ"></iframe></div>
+          <div class="p-side">
+            <p class="p-next-label">次のページ</p>
+            <div class="p-next"><iframe title="次のページ"></iframe><div class="p-end" hidden>おしまい</div></div>
+            <div class="p-note"></div>
+          </div>`;
+        document.body.append(root);
+
+        const $ = (selector) => root.querySelector(selector);
+        const currentFrame = $(".p-current iframe");
+        const nextFrame = $(".p-next iframe");
+
+        // # だけを変えるので、iframe は読み込み直さずにページだけ切り替わる。
+        const moveFrame = (frame, index) => {
+          frame.src = `${location.pathname}?embed#${index + 1}`;
+        };
+
+        const render = () => {
+          const isLast = current === slides.length - 1;
+          $(".p-count").textContent = `${current + 1} / ${slides.length}`;
+          $(".p-note").innerHTML = slides[current].querySelector(".note")?.innerHTML ?? "";
+          $(".p-note").scrollTop = 0;
+          moveFrame(currentFrame, current);
+          nextFrame.hidden = isLast;
+          $(".p-end").hidden = !isLast;
+          if (!isLast) moveFrame(nextFrame, current + 1);
+        };
+
+        let startedAt = Date.now();
+        const pad = (n) => String(n).padStart(2, "0");
+        const tick = () => {
+          const seconds = Math.floor((Date.now() - startedAt) / 1000);
+          $(".p-timer").textContent = `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+          const now = new Date();
+          $(".p-clock").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        };
+        const resetTimer = () => {
+          startedAt = Date.now();
+          tick();
+        };
+        KEYS.r = resetTimer;
+        $(".p-reset").addEventListener("click", resetTimer);
+
+        addEventListener("slidechange", render);
+        setInterval(tick, 1000);
+        tick();
+        render();
+        channel.postMessage({ type: "hello" });
+      }
     </script>
   </body>
 </html>
