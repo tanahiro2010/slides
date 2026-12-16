@@ -166,16 +166,37 @@ export function breadcrumbSchema(site, trail) {
 }
 
 /**
+ * pattern に当たるものを消す。ただし HTML コメントの中は見ない。
+ *
+ * 手書きの slide.html は「ここの <title> は差し替えられる」のようにコメントでタグ名に触れる。
+ * コメントの中の <title> から本物の </title> までを消すと、コメントが閉じなくなり、
+ * 後ろの <style> や <script> がまるごとコメントになってしまう。
+ * pattern に g が無ければ、最初の 1 つだけを消す。
+ */
+function removeOutsideComments(html, pattern) {
+  const target = new RegExp(`<!--[\\s\\S]*?-->|${pattern.source}`, "gi");
+  let removed = 0;
+  return html.replace(target, (match) => {
+    if (match.startsWith("<!--")) return match;
+    if (!pattern.global && removed > 0) return match;
+    removed += 1;
+    return "";
+  });
+}
+
+/**
  * 既にある <head> に meta を差し込む。
  *
  * marp や ippon-slides が吐いた HTML が対象。向こうが入れた title と
  * og:/twitter: は自前のものと二重になるので先に落とす。
  */
 export function injectHead(html, headHtml, { lang = "ja" } = {}) {
-  let out = html
-    .replace(/<title>[\s\S]*?<\/title>\s*/i, "")
-    .replace(/<meta\s+[^>]*(?:property|name)="(?:og:|twitter:)[^"]*"[^>]*>\s*/gi, "")
-    .replace(/<meta\s+[^>]*name="description"[^>]*>\s*/gi, "");
+  let out = removeOutsideComments(html, /<title>[\s\S]*?<\/title>\s*/i);
+  out = removeOutsideComments(
+    out,
+    /<meta\s+[^>]*(?:property|name)="(?:og:|twitter:)[^"]*"[^>]*>\s*/gi,
+  );
+  out = removeOutsideComments(out, /<meta\s+[^>]*name="description"[^>]*>\s*/gi);
 
   // marp は <html> にも各スライドの <section> にも en-US を付ける。
   // 中身は日本語なので、文書全体の lang をまとめて直す。
