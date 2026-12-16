@@ -75,13 +75,18 @@ const loadManifest = () => {
   }
 };
 
-/** HTML が参照しているローカルのパスを集める（data: や http: は除く）。 */
+/**
+ * HTML が参照しているローカルのパスを集める（data: や http: は除く）。
+ *
+ * `#id` と、data URI の SVG の中で使う `%23id`（URL エンコードした #）は
+ * 文書内の参照なので除く。
+ */
 const localRefs = (html) => {
   const plain = html.replace(/&quot;|&#34;/g, '"').replace(/&#39;/g, "'");
   const refs = new Set();
   for (const [, src] of plain.matchAll(/<img\b[^>]*?\bsrc="([^"]+)"/g)) refs.add(src);
   for (const [, src] of plain.matchAll(/url\(\s*["']?([^)"']+)/g)) refs.add(src.trim());
-  return [...refs].filter((ref) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref));
+  return [...refs].filter((ref) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|%23)/i.test(ref));
 };
 
 /** 画像置き場の慣例。デッキ直下にあればフォルダごと複製する。 */
