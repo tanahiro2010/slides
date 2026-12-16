@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- title / description / OGP はビルドが meta.json から差し込む。ここの <title> は差し替えられる。 -->
+    <title>むかしむかし、サーバーがありました。</title>
+    <style>
+      /* ---- 共通部分: 触らない ------------------------------------------------ */
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      /* 1280x720 の舞台を、画面に収まる大きさまで拡縮する。 */
+      #stage {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 1280px;
+        height: 720px;
+        transform: translate(-50%, -50%) scale(var(--scale, 1));
+      }
+      .slide {
+        display: none;
+        position: absolute;
+        inset: 0;
+        padding: 64px 80px;
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .slide.active {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .note {
+        display: none;
+      }
+      #progress {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        height: 4px;
+        width: calc(var(--progress, 0) * 100%);
+        background: var(--accent);
+      }
+      @media print {
+        @page {
+          size: 1280px 720px;
+          margin: 0;
+        }
+        html,
+        body {
+          overflow: visible;
+          height: auto;
+        }
+        #stage {
+          position: static;
+          transform: none;
+        }
+        .slide {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          position: relative;
+          width: 1280px;
+          height: 720px;
+          break-after: page;
+        }
+        #progress {
+          display: none;
+        }
+      }
+
+      /* 発表者ビュー（?presenter）と、その中のプレビュー（?embed）。 */
+      html[data-mode="embed"] #progress {
+        display: none;
+      }
+      html[data-mode="presenter"] #stage,
+      html[data-mode="presenter"] #progress {
+        display: none;
+      }
+      #presenter {
+        display: grid;
+        grid-template-columns: 3fr 2fr;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 16px 20px;
+        height: 100vh;
+        padding: 16px 20px 20px;
+        color: #ece6dc;
+        background: #171717;
+        font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      #presenter [hidden] {
+        display: none !important;
+      }
+      #presenter header {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 18px;
+      }
+      #presenter .p-count {
+        font-weight: 700;
+      }
+      #presenter .p-timer {
+        font: 700 40px/1 ui-monospace, monospace;
+        color: #f2c78f;
+      }
+      #presenter .p-clock {
+        font: 400 22px/1 ui-monospace, monospace;
+        color: #a8a093;
+      }
+      #presenter .p-keys {
+        margin-left: auto;
+        font-size: 14px;
+        color: #8a8275;
+      }
+      #presenter button {
+        padding: 6px 12px;
+        font: inherit;
+        font-size: 14px;
+        color: inherit;
+        background: #2a2622;
+        border: 1px solid #4a433b;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #presenter iframe {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        border-radius: 6px;
+        background: #000;
+        pointer-events: none;
+      }
+      #presenter .p-side {
+        display: grid;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        gap: 10px;
+        min-height: 0;
+      }
+      #presenter .p-next-label {
+        margin: 0;
+        font-size: 15px;
+        color: #a8a093;
+      }
+      #presenter .p-end {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 16 / 9;
+        border: 1px dashed #4a433b;
+        border-radius: 6px;
+        color: #8a8275;
+      }
+      #presenter .p-note {
+        overflow: auto;
+        padding: 14px 18px;
+        font-size: 21px;
+        line-height: 1.75;
+        background: #221f1c;
+        border-radius: 8px;
+      }
+      #presenter .p-note p {
+        margin: 0 0 0.8em;
+      }
+      /* 読み上げない指示（「一拍」「押したら飛ばす」など）は <p class="cue"> に書く。 */
+      #presenter .p-note .cue {
+        font-size: 17px;
+        line-height: 1.6;
+        color: #d9b38c;
+      }
+
+      /* ---- デザイン: ここから自由に書き換える -------------------------------- */
+      /* design.md の値は 1920x1080 基準。この舞台は 1280x720 なので 2/3 にして使う。 */
+      :root {
+        --color-paper: #f4e8ce;
+        --color-ink: #44382c;
+        --color-wood: #6c3e26;
+        --color-wood-light: #aa7950;
+        --color-accent: #a64b38;
+        --color-indigo: #788b95;
+        --color-muted: #856f51;
+        --color-night: #171717;
+        --color-white: #ffffff;
+        --font-heading: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+        --font-body: "Klee One", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+        --font-technical: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+        --frame-width: 27px;
+        --paper-padding: 43px;
+        --transition-duration: 650ms;
+        --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+        /* template の変数。紙芝居の外側（余白）は暗色で埋める。 */
+        --bg: var(--color-night);
+        --fg: var(--color-ink);
+        --muted: var(--color-muted);
+        --accent: var(--color-accent);
+      }
+
+      /* 木枠。全ページで固定し、動かさない。 */
+      #frame {
+        position: absolute;
+        inset: 0;
+        border-radius: 6px;
+        background-color: var(--color-wood);
+        background-image:
+          url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.008 0.22' numOctaves='3' seed='7'/><feColorMatrix values='0 0 0 0 0.24 0 0 0 0 0.13 0 0 0 0 0.07 0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.18));
+        box-shadow:
+          inset 0 0 0 2px rgba(0, 0, 0, 0.35),
+          inset 0 2px 0 4px rgba(170, 121, 80, 0.35);
+        transition: opacity var(--transition-duration) var(--ease);
+      }
+
+      /* 紙が出入りする窓。紙面の外側はここで切り取る。 */
+      #paper-window {
+        position: absolute;
+        inset: var(--frame-width);
+        overflow: hidden;
+        border-radius: 2px;
+        box-shadow:
+          0 0 0 2px var(--color-wood-light),
+          inset 0 0 18px rgba(68, 56, 44, 0.35);
+        transition:
+          inset var(--transition-duration) var(--ease),
+          box-shadow var(--transition-duration) var(--ease);
+      }
+      body:has(.slide.ending.active) #frame {
+        opacity: 0;
+      }
+      body:has(.slide.ending.active) #paper-window {
+        inset: 0;
+        box-shadow: none;
+      }
+
+      /* 古紙。上10% 章ラベル / 中央65% イラスト / 下25% 語り。 */
+      .slide {
+        padding: 0 var(--paper-padding);
+        color: var(--color-ink);
+        background-color: var(--color-paper);
+        background-image:
+          url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.27 0 0 0 0 0.17 0 0 0 0.10 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+          radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(133, 111, 81, 0.22) 100%);
+        box-shadow: inset 0 0 0 1px rgba(68, 56, 44, 0.12);
+      }
+      .slide.active,
+      .slide.leaving,
+      .slide.under {
+        display: grid;
+        grid-template-rows: 10% 65% 25%;
+        /* template の justify-content: center が効くと列が文字幅まで縮むので、紙の幅いっぱいに広げる。 */
+        grid-template-columns: minmax(0, 1fr);
+        justify-content: stretch;
+      }
+      .slide.active {
+        z-index: 2;
+      }
+      .slide.under {
+        z-index: 1;
+      }
+      .slide.leaving,
+      .slide.entering {
+        z-index: 3;
+        box-shadow:
+          -12px 0 28px rgba(0, 0, 0, 0.28),
+          inset 0 0 0 1px rgba(68, 56, 44, 0.12);
+      }
+      .slide.leaving {
+        animation: pull-out var(--transition-duration) var(--ease) forwards;
+      }
+      .slide.entering {
+        animation: push-in var(--transition-duration) var(--ease) forwards;
+      }
+      @keyframes pull-out {
+        to {
+          transform: translateX(108%) rotate(0.6deg);
+        }
+      }
+      @keyframes push-in {
+        from {
+          transform: translateX(108%) rotate(0.6deg);
+        }
+        to {
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #frame,
+        #paper-window {
+          transition: none;
+        }
+        .slide.leaving,
+        .slide.entering {
+          animation: none;
+        }
+      }
+
+      .label {
+        align-self: end;
+        margin: 0;
+        padding-bottom: 6px;
+        font: 500 21px/1.2 var(--font-heading);
+        letter-spacing: 0.3em;
+        text-align: center;
+        color: var(--color-muted);
+      }
+      .illust {
+        position: relative;
+        min-height: 0;
+      }
+      .illust > svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .narr {
+        align-self: center;
+        margin: 0;
+        font: 600 42px/1.5 var(--font-body);
+        text-align: center;
+        text-wrap: balance;
+      }
+      .narr small {
+        display: block;
+        font: 600 24px/1.4 var(--font-technical);
+        color: var(--color-accent);
+        letter-spacing: 0.08em;
+      }
+      .chip {
+        position: absolute;
+        top: 8px;
+        left: 4px;
+        margin: 0;
+        padding-bottom: 2px;
+        font: 600 24px/1.3 var(--font-technical);
+        color: var(--color-accent);
+        border-bottom: 2px solid currentColor;
+      }
+      .imagine {
+        position: absolute;
+        right: 4px;
+        bottom: 2px;
+        margin: 0;
+        font: 400 16px/1 var(--font-technical);
+        color: var(--color-muted);
+      }
+      .bubble {
+        position: absolute;
+        margin: 0;
+        max-width: 380px;
+        padding: 10px 20px;
+        font: 600 24px/1.45 var(--font-body);
+        background: #fffbf2;
+        border: 2.5px solid var(--color-ink);
+        border-radius: 22px;
+      }
+      .bubble::after {
+        content: "";
+        position: absolute;
+        bottom: -10px;
+        left: 40px;
+        width: 16px;
+        height: 16px;
+        background: #fffbf2;
+        border-right: 2.5px solid var(--color-ink);
+        border-bottom: 2.5px solid var(--color-ink);
+        transform: rotate(45deg);
+      }
+      .bubble.tail-right::after {
+        left: auto;
+        right: 40px;
+      }
+      .bubble.narrator {
+        border-style: dashed;
+        border-radius: 6px;
+        background: rgba(255, 251, 242, 0.85);
+      }
+      .bubble.narrator::after {
+        display: none;
+      }
+      .svg-text {
+        font-family: var(--font-technical);
+        fill: var(--color-ink);
+      }
+      .hand-text {
+        font-family: var(--font-body);
+      }
+
+      /* 表紙 */
+      .cover .narr {
+        font: 700 64px/1.35 var(--font-heading);
+      }
+      .cover .label {
+        font: 500 24px/1.2 var(--font-heading);
+        letter-spacing: 0.12em;
+      }
+
+      /* 9b の表 */
+      .board {
+        position: absolute;
+        inset: 10px 120px 6px;
+        display: grid;
+        align-content: center;
+        border: 3px solid var(--color-ink);
+        border-radius: 10px;
+        background: rgba(255, 251, 242, 0.55);
+      }
+      .board table {
+        width: 100%;
+        border-collapse: collapse;
+        font: 600 28px/1.35 var(--font-technical);
+      }
+      .board th,
+      .board td {
+        padding: 12px 28px;
+        border-bottom: 1.5px dashed rgba(68, 56, 44, 0.35);
+        text-align: left;
+      }
+      .board tr:last-child th,
+      .board tr:last-child td {
+        border-bottom: 0;
+      }
+      .board thead th {
+        font: 700 26px/1.2 var(--font-heading);
+        color: var(--color-accent);
+        border-bottom: 2.5px solid var(--color-ink);
+      }
+      .board tbody th {
+        color: var(--color-muted);
+        font-weight: 500;
+        width: 30%;
+      }
+
+      /* 結末。木枠と古紙を取り除き、黒背景に白文字。 */
+      .slide.ending {
+        padding: 0 96px;
+        color: var(--color-white);
+        background: var(--color-night);
+        box-shadow: none;
+      }
+      .slide.ending.active,
+      .slide.ending.leaving,
+      .slide.ending.under {
+        grid-template-rows: 1fr auto auto 1fr;
+        justify-items: center;
+      }
+      .ending h1 {
+        grid-row: 2;
+        margin: 0;
+        font: 700 64px/1.3 var(--font-heading);
+        letter-spacing: 0.02em;
+        text-align: center;
+      }
+      .ending .coda {
+        grid-row: 3;
+        margin: 40px 0 0;
+        font: 500 26px/1.4 var(--font-body);
+        color: #b9b0a2;
+      }
+      .credits.active,
+      .credits.leaving,
+      .credits.under {
+        grid-template-rows: auto 1fr;
+        align-content: center;
+        padding: 48px 72px;
+      }
+      .credits h2 {
+        margin: 0 0 20px;
+        font: 600 26px/1.3 var(--font-heading);
+        color: #d8cfc0;
+      }
+      .credits ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        columns: 2;
+        column-gap: 48px;
+        font: 400 14.5px/1.55 var(--font-technical);
+        color: #cfc6b8;
+      }
+      .credits li {
+        break-inside: avoid;
+        margin-bottom: 4px;
+      }
+      .credits li span {
+        color: #8f8576;
+        margin-right: 0.6em;
+      }
+
+      @media print {
+        #frame {
+          display: none;
+        }
+        #paper-window {
+          position: static;
+          overflow: visible;
+          box-shadow: none;
+        }
+        .slide,
+        .slide.ending {
+          display: grid;
+          grid-template-rows: 10% 65% 25%;
+          inset: auto;
+          border: var(--frame-width) solid var(--color-wood);
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+        .slide.ending {
+          grid-template-rows: 1fr auto auto 1fr;
+          border-color: var(--color-night);
+        }
+        .slide.credits {
+          grid-template-rows: auto 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 全ページで使い回す部品。エンジニアくんとサーバーくんは、色・輪郭・比率を全ページで揃える。 -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <filter id="wc" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="4" result="t" />
+          <feDisplacementMap in="SourceGraphic" in2="t" scale="3.5" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <symbol id="engineer" viewBox="0 0 100 180">
+          <g filter="url(#wc)" stroke="#44382c" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M40 134 L38 166" stroke-width="9" />
+            <path d="M60 134 L62 166" stroke-width="9" />
+            <ellipse cx="35" cy="170" rx="9" ry="5" fill="#44382c" stroke="none" />
+            <ellipse cx="65" cy="170" rx="9" ry="5" fill="#44382c" stroke="none" />
+            <path d="M30 70 Q50 61 70 70 L78 132 Q50 140 22 132 Z" fill="#788b95" stroke-width="3" />
+            <path d="M33 76 Q17 100 23 120" stroke="#6a7c86" stroke-width="10" fill="none" />
+            <path d="M67 76 Q83 100 77 120" stroke="#6a7c86" stroke-width="10" fill="none" />
+            <circle cx="23" cy="123" r="6" fill="#f1d9b8" stroke-width="2" />
+            <circle cx="77" cy="123" r="6" fill="#f1d9b8" stroke-width="2" />
+            <circle cx="50" cy="40" r="25" fill="#f1d9b8" stroke-width="3" />
+            <path d="M25 39 Q26 13 50 13 Q75 13 75 39 Q68 26 50 27 Q34 26 25 39 Z" fill="#5a4636" stroke="none" />
+            <circle cx="41" cy="42" r="3" fill="#44382c" stroke="none" />
+            <circle cx="59" cy="42" r="3" fill="#44382c" stroke="none" />
+            <ellipse cx="35" cy="50" rx="5" ry="3" fill="#e3a493" stroke="none" opacity="0.6" />
+            <ellipse cx="65" cy="50" rx="5" ry="3" fill="#e3a493" stroke="none" opacity="0.6" />
+            <path d="M44 52 Q50 57 56 52" fill="none" stroke-width="2.5" />
+          </g>
+        </symbol>
+        <symbol id="server" viewBox="0 0 100 170">
+          <g filter="url(#wc)" stroke="#44382c" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="22" y="152" width="14" height="12" rx="2" fill="#44382c" stroke="none" />
+            <rect x="64" y="152" width="14" height="12" rx="2" fill="#44382c" stroke="none" />
+            <rect x="14" y="8" width="72" height="146" rx="8" fill="#9aa894" stroke-width="3" />
+            <rect x="22" y="18" width="56" height="44" rx="5" fill="#b7c2ae" stroke-width="2" />
+            <circle cx="38" cy="36" r="5.5" fill="#e8d27a" stroke-width="2" />
+            <circle cx="62" cy="36" r="5.5" fill="#e8d27a" stroke-width="2" />
+            <path d="M42 50 Q50 55 58 50" fill="none" stroke-width="2.5" />
+            <rect x="22" y="72" width="56" height="12" rx="2" fill="#7e8c79" stroke-width="2" />
+            <rect x="22" y="92" width="56" height="12" rx="2" fill="#7e8c79" stroke-width="2" />
+            <rect x="22" y="112" width="56" height="12" rx="2" fill="#7e8c79" stroke-width="2" />
+            <rect x="22" y="132" width="56" height="12" rx="2" fill="#7e8c79" stroke-width="2" />
+            <circle cx="70" cy="78" r="2.2" fill="#a64b38" stroke="none" />
+            <circle cx="70" cy="98" r="2.2" fill="#a64b38" stroke="none" />
+            <circle cx="70" cy="118" r="2.2" fill="#a64b38" stroke="none" />
+            <circle cx="70" cy="138" r="2.2" fill="#a64b38" stroke="none" />
+          </g>
+        </symbol>
+        <symbol id="cloud" viewBox="0 0 480 220">
+          <path
+            filter="url(#wc)"
+            d="M70 200 Q20 200 20 156 Q20 110 76 108 Q84 50 150 54 Q186 8 254 30 Q320 4 360 62 Q436 58 448 126 Q470 140 466 166 Q462 200 412 200 Z"
+            fill="#ede3cf"
+            stroke="#44382c"
+            stroke-width="3"
+          />
+        </symbol>
+        <symbol id="scroll" viewBox="0 0 120 90">
+          <g filter="url(#wc)" stroke="#44382c" stroke-width="2.5" stroke-linejoin="round">
+            <rect x="14" y="10" width="92" height="70" rx="4" fill="#fffbf2" />
+            <rect x="6" y="6" width="14" height="78" rx="7" fill="#c9a77c" />
+            <rect x="100" y="6" width="14" height="78" rx="7" fill="#c9a77c" />
+            <path d="M30 28 H90 M30 42 H80 M30 56 H86" stroke="#856f51" stroke-width="3" />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+
+    <main id="stage">
+      <div id="frame" aria-hidden="true"></div>
+      <div id="paper-window">
+        <!-- 00 表紙 -->
+        <section class="slide cover">
+          <p class="label">A Brief History of Serverless</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <ellipse cx="564" cy="408" rx="300" ry="16" fill="#856f51" opacity="0.15" />
+              <use href="#engineer" x="390" y="150" width="140" height="252" />
+              <use href="#server" x="600" y="130" width="160" height="272" />
+              <g filter="url(#wc)" fill="none" stroke="#a64b38" stroke-width="3" stroke-linecap="round">
+                <path d="M300 120 Q320 90 350 104" />
+                <path d="M820 96 Q848 80 868 100" />
+              </g>
+            </svg>
+          </div>
+          <h1 class="narr">むかしむかし、<br />サーバーがありました。</h1>
+          <aside class="note">
+            <p>むかしむかし、あるところに、コードを書きたいエンジニアがいました。ところが、コードを動かすにはサーバーが必要でした。今日は、人類がそのサーバーをどこまで見えなくしてきたのか、というお話です。</p>
+            <p class="cue">▶ <strong>全18枚（最後の出典を含む）・約10分。</strong>押したら 9b（Lambda の今昔）と、各ページの「予備」を飛ばす。</p>
+            <p class="cue">▶ ← / → / Space で紙をめくる。<strong>p</strong> で発表者ビュー、<strong>f</strong> で全画面。</p>
+          </aside>
+        </section>
+
+        <!-- 01 タイムシェアリング -->
+        <section class="slide">
+          <p class="label">第一話　分けあう時代</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g fill="none" stroke="#856f51" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round">
+                <path d="M440 220 Q330 170 250 190" />
+                <path d="M440 300 Q340 330 300 340" />
+                <path d="M690 220 Q800 170 880 190" />
+                <path d="M690 300 Q790 330 830 340" />
+              </g>
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <rect x="440" y="96" width="250" height="280" rx="10" fill="#c9c1a8" />
+                <circle cx="505" cy="166" r="36" fill="#ede3cf" />
+                <circle cx="505" cy="166" r="9" fill="#856f51" />
+                <circle cx="625" cy="166" r="36" fill="#ede3cf" />
+                <circle cx="625" cy="166" r="9" fill="#856f51" />
+                <rect x="470" y="236" width="190" height="56" rx="4" fill="#b5ab90" />
+                <rect x="470" y="306" width="190" height="50" rx="4" fill="#b5ab90" />
+                <g stroke="none">
+                  <circle cx="494" cy="264" r="6" fill="#a64b38" />
+                  <circle cx="522" cy="264" r="6" fill="#e8d27a" />
+                  <circle cx="550" cy="264" r="6" fill="#788b95" />
+                  <circle cx="578" cy="264" r="6" fill="#e8d27a" />
+                  <circle cx="606" cy="264" r="6" fill="#a64b38" />
+                  <circle cx="634" cy="264" r="6" fill="#788b95" />
+                </g>
+              </g>
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="2.5" stroke-linejoin="round">
+                <rect x="170" y="150" width="96" height="70" rx="6" fill="#d8cbb0" />
+                <rect x="182" y="162" width="72" height="44" rx="3" fill="#5b6a60" />
+                <rect x="220" y="300" width="96" height="70" rx="6" fill="#d8cbb0" />
+                <rect x="232" y="312" width="72" height="44" rx="3" fill="#5b6a60" />
+                <rect x="862" y="150" width="96" height="70" rx="6" fill="#d8cbb0" />
+                <rect x="874" y="162" width="72" height="44" rx="3" fill="#5b6a60" />
+                <rect x="812" y="300" width="96" height="70" rx="6" fill="#d8cbb0" />
+                <rect x="824" y="312" width="72" height="44" rx="3" fill="#5b6a60" />
+              </g>
+              <use href="#engineer" x="70" y="200" width="110" height="198" />
+            </svg>
+            <p class="chip">1961年　CTSS</p>
+          </div>
+          <p class="narr">大きな計算機を、みんなで。</p>
+          <aside class="note">
+            <p>Web が生まれるずっと前。計算機はとても高価で、一人一台なんて無理でした。そこで、一台の計算機をみんなで分けて使う、タイムシェアリングが考えられます。1961年には MIT で CTSS が動きました。</p>
+            <p>ちなみに1966年、この CTSS で、パスワードのファイルと「今日のお知らせ」のファイルが入れ替わる事故がありました。ログインした全員に、全員のパスワードが表示されたそうです。金曜の夕方5時でした。</p>
+            <p>Serverless ではありません。ただ、計算資源を分けて使う発想は、ここから始まっています。</p>
+            <p class="cue">▶ 「金曜の夕方5時でした」で<strong>一拍。</strong></p>
+            <p class="cue">▶ 出典は当事者 Tom Van Vleck の回想。<strong>聞かれたら:</strong>止めた経緯と後始末の時間は、証言者（Van Vleck / Corbató）で食い違う。</p>
+          </aside>
+        </section>
+
+        <!-- 02 ARPANET -->
+        <section class="slide">
+          <p class="label">第二話　つながる時代</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <path d="M70 330 V200 L160 140 L250 200 V330 Z" fill="#d8cbb0" />
+                <rect x="130" y="250" width="60" height="80" fill="#b5ab90" />
+                <path d="M878 330 V200 L968 140 L1058 200 V330 Z" fill="#d8cbb0" />
+                <rect x="938" y="250" width="60" height="80" fill="#b5ab90" />
+              </g>
+              <text class="svg-text" x="160" y="370" text-anchor="middle" font-size="24" font-weight="600">UCLA</text>
+              <text class="svg-text" x="968" y="370" text-anchor="middle" font-size="24" font-weight="600">SRI</text>
+              <path d="M262 290 H640" stroke="#44382c" stroke-width="4" stroke-linecap="round" />
+              <path d="M640 290 l14 -14 l10 22 l14 -16" fill="none" stroke="#a64b38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M700 290 H866" stroke="#856f51" stroke-width="3" stroke-dasharray="4 12" stroke-linecap="round" opacity="0.6" />
+              <text class="svg-text" x="470" y="240" text-anchor="middle" font-size="150" font-weight="700" letter-spacing="40">LO</text>
+            </svg>
+            <p class="chip">1969年10月29日　ARPANET</p>
+          </div>
+          <p class="narr">LOGIN と送ろうとしました。</p>
+          <aside class="note">
+            <p>1969年10月29日の夜。UCLA の Charley Kline は、SRI の Bill Duvall に向けて、ARPANET で「LOGIN」と送ろうとしました。L が届きました。O が届きました。……そこで、システムが止まりました。</p>
+            <p>人類のネットワーク通信、初回からエラーです。約1時間後に再挑戦して、ログインは成功しました。Kleinrock は後にこれを、「lo and behold」の lo と呼んでいます。</p>
+            <p class="cue">▶ 「O が届きました」のあと<strong>二拍置く。</strong></p>
+            <p class="cue">▶ 入力ミスとは言わない。<strong>止まったのはシステム。</strong></p>
+          </aside>
+        </section>
+
+        <!-- 03 Web の誕生 -->
+        <section class="slide">
+          <p class="label">第三話　Web の誕生</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <g transform="rotate(-7 220 230)">
+                  <rect x="120" y="96" width="200" height="268" rx="3" fill="#fffbf2" />
+                  <path d="M146 150 H294 M146 180 H280 M146 210 H290 M146 240 H260" stroke="#b5ab90" stroke-width="3" />
+                </g>
+                <path d="M500 140 L560 104 L760 104 L700 140 Z" fill="#4a423b" />
+                <path d="M700 140 L760 104 L760 300 L700 336 Z" fill="#221e1b" />
+                <rect x="500" y="140" width="200" height="196" fill="#2f2a26" />
+                <g transform="rotate(-4 600 230)">
+                  <rect x="508" y="182" width="184" height="96" rx="2" fill="#fffbf2" stroke-width="2" />
+                </g>
+              </g>
+              <g transform="rotate(-7 220 230)">
+                <text class="hand-text" x="222" y="300" text-anchor="middle" font-size="26" fill="#a64b38" font-weight="600">Vague, but</text>
+                <text class="hand-text" x="222" y="332" text-anchor="middle" font-size="26" fill="#a64b38" font-weight="600">exciting</text>
+              </g>
+              <g transform="rotate(-4 600 230)" class="hand-text" fill="#c0392b" font-weight="600" text-anchor="middle">
+                <text x="600" y="214" font-size="14">This machine is a server.</text>
+                <text x="600" y="244" font-size="19">DO NOT POWER</text>
+                <text x="600" y="266" font-size="19">IT DOWN!!</text>
+              </g>
+              <use href="#engineer" x="860" y="190" width="115" height="207" />
+            </svg>
+            <p class="chip">1989年 提案 ／ 1990年 最初の Web サーバー</p>
+            <p class="imagine">※ イメージ</p>
+          </div>
+          <p class="narr">世界初の Web サーバー。<br />電源、切らないでください。</p>
+          <aside class="note">
+            <p>1989年、CERN の Tim Berners-Lee は、情報をつなぐ仕組みを提案しました。上司の Mike Sendall が表紙に書いたコメントは「Vague, but exciting」。曖昧だけど、面白い。Web の第一号レビュー、要件がふわっとしています。</p>
+            <p>1990年の末、世界初の Web サーバーが動きました。NeXT というコンピュータで、赤いインクで貼り紙がしてありました。「This machine is a server. DO NOT POWER IT DOWN!!」。可用性対策、貼り紙です。</p>
+            <p class="cue">▶ 貼り紙を<strong>指す。</strong>実際に誰かが電源を切った、とは言わない。</p>
+            <p class="cue">▶ <strong>時間があれば:</strong>info.cern.ch は今も http で開ける（https は証明書切れ）。</p>
+          </aside>
+        </section>
+
+        <!-- 04 CGI -->
+        <section class="slide">
+          <p class="label">第四話　頼む時代</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <use href="#engineer" x="70" y="170" width="120" height="216" />
+              <use href="#server" x="470" y="140" width="150" height="255" />
+              <use href="#scroll" x="850" y="190" width="170" height="128" />
+              <g fill="none" stroke="#44382c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M210 230 Q330 190 450 222" />
+                <path d="M436 208 l16 14 l-20 8" />
+                <path d="M640 230 Q740 200 836 236" />
+                <path d="M820 222 l18 14 l-21 7" />
+                <path d="M900 340 Q640 440 220 352" stroke="#a64b38" stroke-dasharray="2 12" />
+                <path d="M238 340 l-20 12 l20 12" stroke="#a64b38" />
+              </g>
+              <g class="svg-text" font-size="22" font-weight="600" text-anchor="middle">
+                <text x="330" y="184">リクエスト</text>
+                <text x="740" y="190">別のプログラム</text>
+                <text x="560" y="420" fill="#a64b38">その出力を返す</text>
+              </g>
+            </svg>
+            <p class="chip">1993年ごろ　CGI</p>
+          </div>
+          <p class="narr">サーバーに、仕事を頼みました。</p>
+          <aside class="note">
+            <p>1993年ごろから、Web で CGI が使われ始めます。リクエストが来るたびに別のプログラムを起動して、その出力を返す仕組みです。仕様として RFC になったのは2004年、11年後でした。</p>
+            <p>ただ、そのサーバーの面倒を見る人は、まだ必要です。</p>
+            <p class="cue">▶ 短く。<strong>25秒。</strong></p>
+            <p class="cue">▶ <strong>予備（記事向け）:</strong>CGI は HTTP ヘッダを HTTP_* 環境変数で渡す。1989年に bash に入ったバグが、2014年に Shellshock として見つかった。影響は bash で書いた CGI か、bash を呼ぶ CGI。</p>
+          </aside>
+        </section>
+
+        <!-- 05 S3 / EC2 -->
+        <section class="slide">
+          <p class="label">第五話　借りる時代</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <use href="#cloud" x="330" y="40" width="500" height="229" />
+              <use href="#server" x="452" y="96" width="70" height="119" />
+              <use href="#server" x="542" y="96" width="70" height="119" />
+              <use href="#server" x="632" y="96" width="70" height="119" />
+              <use href="#engineer" x="150" y="180" width="120" height="216" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="2.5" stroke-linejoin="round">
+                <rect x="270" y="270" width="80" height="50" rx="4" fill="#fffbf2" transform="rotate(-8 310 295)" />
+                <path d="M560 300 L590 392 H682 L712 300 Z" fill="#c9a77c" />
+                <ellipse cx="636" cy="300" rx="76" ry="16" fill="#b08a5f" />
+                <path d="M980 190 Q990 120 1000 100" fill="none" stroke="#8a6a44" stroke-width="7" stroke-linecap="round" />
+                <path d="M1000 100 q-40 -6 -60 18 M1000 100 q36 -14 60 6 M1000 100 q-20 -30 -52 -30 M1000 100 q24 -28 54 -22" fill="none" stroke="#6e8a5a" stroke-width="6" stroke-linecap="round" />
+                <circle cx="1080" cy="50" r="22" fill="#e8d27a" stroke="none" />
+                <path d="M900 200 Q1000 180 1110 204" fill="none" stroke="#c9a77c" stroke-width="4" />
+              </g>
+              <g class="svg-text" font-size="21" font-weight="600" text-anchor="middle">
+                <text x="310" y="302" transform="rotate(-8 310 295)">API</text>
+                <text x="636" y="420">ストレージ</text>
+                <text x="577" y="240">仮想マシン</text>
+              </g>
+            </svg>
+            <p class="chip">2006年　Amazon S3 ／ EC2</p>
+            <p class="imagine">※ 右上の海岸はイメージ</p>
+          </div>
+          <p class="narr">サーバー、貸します。</p>
+          <aside class="note">
+            <p>2006年。Amazon がストレージの S3 と、仮想マシンの EC2 を出します。サーバーを買って届くのを待たなくても、API を呼べば計算資源が用意できるようになりました。</p>
+            <p>ちなみに EC2 ベータの告知ブログを、Jeff Barr はメキシコのカボ・サン・ルーカスの海岸から書いています。サーバーの場所を気にしなくていい時代。発表する人の場所も、だいぶ自由です。</p>
+            <p>ただし、EC2 の上の OS やアプリの管理は、まだこちらの仕事です。</p>
+            <p class="cue">▶ ヤシの木を<strong>指す。</strong></p>
+            <p class="cue">▶ S3 はストレージ、EC2 は仮想マシン。<strong>まとめて「仮想サーバー」と言わない。</strong></p>
+            <p class="cue">▶ <strong>予備:</strong>EC2 を作ったのはケープタウンのチーム。</p>
+          </aside>
+        </section>
+
+        <!-- 06 PaaS -->
+        <section class="slide">
+          <p class="label">第六話　任せる時代</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <use href="#cloud" x="390" y="110" width="400" height="183" />
+              <use href="#scroll" x="300" y="250" width="130" height="98" />
+              <use href="#engineer" x="150" y="190" width="115" height="207" />
+              <use href="#server" x="930" y="210" width="105" height="179" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <path d="M980 40 H1110 V410 H1060 Q1050 310 1035 220 Q1015 120 980 40 Z" fill="#a64b38" />
+                <path d="M960 24 H1120 V58 H960 Z" fill="#8c3d2d" />
+              </g>
+              <path d="M440 300 Q480 280 500 250" fill="none" stroke="#44382c" stroke-width="3" stroke-linecap="round" />
+              <path d="M488 256 l14 -8 l-2 16" fill="none" stroke="#44382c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <p class="chip">2007年 Heroku ／ 2008年 Google App Engine</p>
+            <p class="bubble" style="left: 120px; top: 70px">これで、ようやく<br />コードが書けますね。</p>
+          </div>
+          <p class="narr">サーバーより、アプリを。</p>
+          <aside class="note">
+            <p>次に人類は思いました。アプリを動かしたいだけなのに、なぜ毎回サーバーから用意するのか。2007年に Heroku、2008年に Google App Engine が登場します。アプリの実行やスケーリングまで任せる、PaaS です。</p>
+            <p>App Engine のプレビューは、Python だけ、先着1万人。それが数時間で埋まりました。</p>
+            <p>エンジニアくん「これで、ようやくコードが書けますね。」</p>
+            <p>サーバーくんは、舞台裏へ移動しました。</p>
+            <p class="cue">▶ エンジニアくんの台詞は<strong>口癖として読み上げる。</strong>あとで何度も出てくる。</p>
+            <p class="cue">▶ <strong>予備:</strong>2009年4月1日、App Engine が「FORTRAN 77 対応、デプロイはパンチカードを郵送」と発表。6日後に本物の Java 対応を「Seriously this time」と発表。</p>
+          </aside>
+        </section>
+
+        <!-- 07 Firebase -->
+        <section class="slide">
+          <p class="label">第七話　借りる範囲が広がる</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M180 90 H420 Q450 90 450 120 V230 Q450 260 420 260 H260 L210 300 L220 260 H180 Q150 260 150 230 V120 Q150 90 180 90 Z" fill="#fffbf2" />
+                <circle cx="250" cy="175" r="10" fill="#856f51" stroke="none" />
+                <circle cx="300" cy="175" r="10" fill="#856f51" stroke="none" />
+                <circle cx="350" cy="175" r="10" fill="#856f51" stroke="none" />
+                <circle cx="600" cy="210" r="62" fill="#ede3cf" />
+                <path d="M566 190 A40 40 0 0 1 636 196" fill="none" stroke-width="5" />
+                <path d="M626 180 l12 16 l-18 4" fill="none" stroke-width="5" />
+                <path d="M634 230 A40 40 0 0 1 564 224" fill="none" stroke-width="5" />
+                <path d="M574 240 l-12 -16 l18 -4" fill="none" stroke-width="5" />
+                <rect x="800" y="70" width="190" height="110" rx="46" fill="#9aa894" />
+                <path d="M850 112 V138 M837 125 H863" stroke-width="6" />
+                <circle cx="930" cy="114" r="9" fill="#a64b38" />
+                <circle cx="956" cy="136" r="9" fill="#e8d27a" />
+                <rect x="820" y="250" width="120" height="150" rx="4" fill="#fffbf2" transform="rotate(-6 880 325)" />
+                <rect x="852" y="240" width="120" height="150" rx="4" fill="#fffbf2" transform="rotate(5 912 315)" />
+                <path d="M876 290 H950 M876 318 H940 M876 346 H950" stroke="#b5ab90" stroke-width="4" transform="rotate(5 912 315)" />
+              </g>
+              <g fill="none" stroke="#856f51" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round">
+                <path d="M460 180 Q500 190 530 200" />
+                <path d="M668 190 Q730 140 790 130" />
+                <path d="M668 236 Q740 280 800 300" />
+              </g>
+              <use href="#engineer" x="40" y="250" width="90" height="162" />
+            </svg>
+            <p class="chip">2012年　Firebase（発表・ベータ開始）</p>
+          </div>
+          <p class="narr">バックエンドまで、借りられました。</p>
+          <aside class="note">
+            <p>2012年、Firebase が発表されます。元は Envolve という、サイト向けのチャットサービスでした。ところが利用者は、チャットよりも、ゲームや共同作業のデータをリアルタイムに同期したがっていました。チャットを作ったら、チャットを支える同期のほうを欲しがられたわけです。</p>
+            <p>データの保存と同期を自分で作らない、BaaS の代表例です。</p>
+            <p class="cue">▶ 2012年は「公開」ではなく<strong>発表とベータ開始。</strong></p>
+            <p class="cue">▶ <strong>予備:</strong>2013年、Facebook は Parse の買収時に「We don't intend to change this.」。3年後に終了を発表し、2017年1月に停止。</p>
+          </aside>
+        </section>
+
+        <!-- 08 Docker -->
+        <section class="slide">
+          <p class="label">第八話　箱に詰める</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M360 190 L470 150 L740 150 L640 190 Z" fill="#c9a77c" />
+                <path d="M360 190 L310 120 L420 82 L470 150 Z" fill="#d9bb92" />
+                <path d="M740 150 L800 92 L700 70 L640 150" fill="#d9bb92" />
+                <rect x="410" y="128" width="110" height="74" rx="4" fill="#fffbf2" />
+                <path d="M410 146 H520" />
+                <circle cx="424" cy="137" r="3" fill="#a64b38" stroke="none" />
+                <circle cx="604" cy="140" r="26" fill="#9aa894" />
+                <circle cx="604" cy="140" r="9" fill="#ede3cf" />
+                <circle cx="664" cy="160" r="18" fill="#788b95" />
+                <circle cx="664" cy="160" r="6" fill="#ede3cf" />
+                <path d="M360 190 H640 V380 H360 Z" fill="#b08a5f" />
+                <path d="M640 190 L740 150 V340 L640 380 Z" fill="#8f6c47" />
+                <path d="M392 230 H608 M392 270 H608 M392 310 H608 M392 350 H608" stroke="#8f6c47" stroke-width="2.5" />
+              </g>
+              <use href="#server" x="830" y="180" width="120" height="204" />
+              <use href="#engineer" x="120" y="200" width="110" height="198" />
+            </svg>
+            <p class="chip">2013年　Docker</p>
+            <p class="bubble tail-right" style="right: 60px; top: 40px">箱が届きました。<br />どなたか動かしてください。</p>
+          </div>
+          <p class="narr">環境を、箱に詰めました。</p>
+          <aside class="note">
+            <p>2013年、Solomon Hykes が PyCon で Docker を披露します。5分ちょっとのライトニングトークでした。アプリと依存関係を、コンテナという箱にまとめる仕組みです。</p>
+            <p>Docker を生んだのは、dotCloud という PaaS の会社でした。その年のうちに社名ごと Docker に変わり、本業の PaaS は翌年売却されています。</p>
+            <p>サーバーくん「箱が届きました。どなたか動かしてください。」</p>
+            <p>箱を作ることと、箱を動かす場所を任せることは、別のお話です。この箱には、あとで出番があります。</p>
+            <p class="cue">▶ 「5分ちょっとのライトニングトーク」で<strong>会場を見る</strong>（いまも LT 中）。</p>
+            <p class="cue">▶ PyCon の LT が「初公開」だった一次ソースは無い。<strong>「披露」と言う。</strong></p>
+          </aside>
+        </section>
+
+        <!-- 09 Lambda -->
+        <section class="slide">
+          <p class="label">第九話　関数だけ渡す</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <use href="#server" x="830" y="60" width="210" height="357" opacity="0.28" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <rect x="250" y="150" width="140" height="110" rx="6" fill="#fffbf2" />
+                <path d="M262 246 L306 190 L336 222 L352 204 L378 246 Z" fill="#9aa894" />
+                <circle cx="354" cy="178" r="10" fill="#e8d27a" />
+                <path d="M478 140 L446 214 H474 L452 284 L516 196 H486 L510 140 Z" fill="#e8d27a" />
+                <rect x="590" y="140" width="150" height="130" rx="10" fill="#ede3cf" />
+                <circle cx="840" cy="205" r="44" fill="#9aa894" />
+                <path d="M818 206 l16 16 l30 -32" fill="none" stroke-width="6" />
+              </g>
+              <text class="svg-text" x="665" y="220" text-anchor="middle" font-size="40" font-weight="700" font-family="ui-monospace, monospace">f( )</text>
+              <g fill="none" stroke="#44382c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M400 205 H436" />
+                <path d="M426 196 l12 9 l-12 9" />
+                <path d="M528 205 H578" />
+                <path d="M568 196 l12 9 l-12 9" />
+                <path d="M750 205 H788" />
+                <path d="M778 196 l12 9 l-12 9" />
+              </g>
+              <g class="svg-text" font-size="21" font-weight="600" text-anchor="middle">
+                <text x="320" y="294">写真が届く</text>
+                <text x="480" y="318">イベント</text>
+                <text x="665" y="304">用意した関数</text>
+                <text x="840" y="282">完了</text>
+              </g>
+              <use href="#engineer" x="60" y="220" width="100" height="180" />
+            </svg>
+            <p class="chip">2014年　AWS Lambda（プレビュー）</p>
+            <p class="bubble" style="left: 10px; top: 60px">サーバーくん、<br />もう帰っていいですよ。</p>
+            <p class="bubble tail-right" style="right: 90px; top: 30px">えっ。</p>
+          </div>
+          <p class="narr">イベントが起きたら、関数を動かす。</p>
+          <aside class="note">
+            <p>2014年、AWS Lambda のプレビューが発表されます。たとえば写真がアップロードされたら、用意しておいた関数が動く。実行資源の割り当てはサービス側が行い、課金はリクエストと実行時間の分だけ。関数を単位に実行を任せる、FaaS です。</p>
+            <p>2015年に正式提供。Azure Functions、Google Cloud Functions も続きます。</p>
+            <p>エンジニアくん「サーバーくん、もう帰っていいですよ。」……サーバーくん「えっ。」</p>
+            <p>アプリを常時起動しない構成が、選べるようになりました。</p>
+            <p class="cue">▶ 「えっ。」は<strong>一拍あけて。</strong></p>
+            <p class="cue">▶ 背景のサーバーくんを<strong>指す。</strong>消えたのではなく、見えなくなっただけ。</p>
+          </aside>
+        </section>
+
+        <!-- 09b Lambda の今昔 -->
+        <section class="slide">
+          <p class="label">第九話　つづき</p>
+          <div class="illust">
+            <div class="board">
+              <table>
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>2014年 プレビュー</th>
+                    <th>2026年</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>言語</th>
+                    <td>Node.js のみ</td>
+                    <td>Python・Java ほか</td>
+                  </tr>
+                  <tr>
+                    <th>最大実行時間</th>
+                    <td>60秒</td>
+                    <td>30分</td>
+                  </tr>
+                  <tr>
+                    <th>/tmp</th>
+                    <td>512MB</td>
+                    <td>10GB</td>
+                  </tr>
+                  <tr>
+                    <th>課金の単位</th>
+                    <td>100ミリ秒</td>
+                    <td>1ミリ秒</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p class="narr">はじめの関数は、60秒まででした。</p>
+          <aside class="note">
+            <p>最初の Lambda は、Node.js だけ、最大60秒、/tmp は 512MB。課金は100ミリ秒単位でした。EC2 の1時間単位からすると、ずいぶん細かい。それも2020年には1ミリ秒単位になり、実行時間はいまは30分まで延びています。</p>
+            <p>ちなみに、起動の遅さ、コールドスタートの対策として、関数を定期的に呼んで温めておく文化が生まれました。2019年には AWS 自身が、温めておく機能を有料で出しています。</p>
+            <p class="cue">▶ <strong>押していたら飛ばす。</strong>（20秒）</p>
+            <p class="cue">▶ 30分は Event Functions（2026年11月）。<strong>「いまも15分」と言わない。</strong>/tmp の 10GB は2022年3月、1ミリ秒課金は2020年12月。</p>
+          </aside>
+        </section>
+
+        <!-- 10 S3 障害 -->
+        <section class="slide">
+          <p class="label">第十話　運用を思い出す</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M520 380 V180 L680 110 L840 180 V380 Z" fill="#d8cbb0" />
+                <rect x="630" y="260" width="100" height="120" fill="#b5ab90" />
+                <path d="M700 120 l-14 40 l18 20 l-16 34" fill="none" stroke="#a64b38" stroke-width="4" />
+                <path d="M220 380 V250 M380 380 V250" stroke-width="6" />
+                <rect x="180" y="100" width="240" height="160" rx="6" fill="#c9a77c" />
+                <rect x="198" y="118" width="204" height="124" rx="3" fill="#fffbf2" />
+                <path d="M214 148 H330 M214 180 H330 M214 212 H330" stroke="#b5ab90" stroke-width="4" />
+                <circle cx="372" cy="148" r="9" fill="#9aa894" />
+                <circle cx="372" cy="180" r="9" fill="#9aa894" />
+                <circle cx="372" cy="212" r="9" fill="#9aa894" />
+              </g>
+              <g fill="none" stroke="#a64b38" stroke-width="3.5" stroke-dasharray="3 10" stroke-linecap="round">
+                <path d="M430 160 Q500 120 570 166" />
+              </g>
+              <path d="M558 152 l14 14 l-19 5" fill="none" stroke="#a64b38" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+              <g class="svg-text" font-size="22" font-weight="600" text-anchor="middle">
+                <text x="680" y="230">S3</text>
+                <text x="300" y="296">ステータス画面</text>
+                <text x="500" y="108" fill="#a64b38">依存</text>
+              </g>
+              <use href="#engineer" x="900" y="200" width="110" height="198" />
+            </svg>
+            <p class="chip">2017年2月28日　Amazon S3（米国東部）</p>
+          </div>
+          <p class="narr">障害のお知らせも、障害中。</p>
+          <aside class="note">
+            <p>2017年2月28日、米国東部の S3 で障害が起きました。保守作業中、コマンドへの入力が不適切で、想定より多くのサーバーが削除されたのです。</p>
+            <p>さらに、AWS のステータス画面の管理コンソールも S3 に依存していて、障害の情報を更新できませんでした。AWS は X に「ダッシュボードの色が変わらないのは S3 の問題のせいです」と投稿しています。</p>
+            <p>障害をお知らせする係も、障害中だったのです。</p>
+            <p>AWS はその後、削除の速度に制限をかけ、ステータス画面を複数のリージョンで動かすようにしました。サービスにしても、その裏では誰かが運用しています。</p>
+            <p class="cue">▶ ステータス画面に<strong>視線。一拍。</strong></p>
+            <p class="cue">▶ <strong>担当者を笑わない。</strong>権限のある担当者が、確立された手順で作業していた。</p>
+            <p class="cue">▶ 「赤いアイコンも S3 にあった」は<strong>言わない</strong>（報道の推測）。</p>
+          </aside>
+        </section>
+
+        <!-- 11 Cloudflare Workers -->
+        <section class="slide">
+          <p class="label">第十一話　世界が舞台</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" fill="#d8cbb0" stroke="#44382c" stroke-width="2.5" stroke-linejoin="round">
+                <path d="M170 90 Q210 50 300 60 Q370 70 380 120 Q350 160 310 170 Q290 220 260 230 Q220 190 200 160 Q160 130 170 90 Z" />
+                <path d="M310 240 Q350 230 370 270 Q360 330 330 370 Q310 330 305 290 Z" />
+                <path d="M500 70 Q600 40 740 50 Q860 55 920 100 Q900 150 830 160 Q780 200 720 180 Q660 200 620 170 Q560 160 520 140 Q490 110 500 70 Z" />
+                <path d="M560 190 Q620 185 640 230 Q630 300 590 340 Q560 300 550 250 Z" />
+                <path d="M860 270 Q920 260 940 290 Q920 320 870 315 Q850 295 860 270 Z" />
+                <path d="M935 110 Q945 100 950 115 Q943 140 933 145 Z" />
+              </g>
+              <g fill="#a64b38" stroke="#44382c" stroke-width="1.5">
+                <circle cx="230" cy="110" r="7" />
+                <circle cx="300" cy="100" r="7" />
+                <circle cx="260" cy="170" r="7" />
+                <circle cx="335" cy="300" r="7" />
+                <circle cx="560" cy="90" r="7" />
+                <circle cx="620" cy="110" r="7" />
+                <circle cx="700" cy="80" r="7" />
+                <circle cx="790" cy="120" r="7" />
+                <circle cx="860" cy="100" r="7" />
+                <circle cx="942" cy="124" r="7" />
+                <circle cx="600" cy="250" r="7" />
+                <circle cx="740" cy="160" r="7" />
+                <circle cx="900" cy="292" r="7" />
+              </g>
+              <use href="#engineer" x="60" y="250" width="90" height="162" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <path d="M1000 230 H1128 V420 H1060 Q1050 340 1035 300 Q1020 260 1000 230 Z" fill="#a64b38" />
+              </g>
+              <use href="#server" x="1000" y="330" width="52" height="88" />
+            </svg>
+            <p class="chip">2017年 発表 ／ 2018年 一般提供　Cloudflare Workers</p>
+            <p class="bubble" style="left: 20px; top: 150px">サーバーくん、<br />どこにいるんです？</p>
+            <p class="bubble tail-right" style="right: 10px; top: 170px">舞台裏です。</p>
+          </div>
+          <p class="narr">世界中が、舞台になりました。</p>
+          <aside class="note">
+            <p>2017年、Kenton Varda が Cloudflare Workers を発表します。ブラウザで使う Service Workers の API で書いたコードを、Cloudflare のエッジで動かす仕組みです。2018年には一般提供されました。</p>
+            <p>Varda さんは、本人いわく、コンテナでのサンドボックスが専門の人。その人が、関数ごとにコンテナを立てない仕組み、V8 の isolate で動く Workers を作りました。</p>
+            <p>エンジニアくん「サーバーくん、どこにいるんです？」 サーバーくん「舞台裏です。」</p>
+            <p>サーバーを用意する手間だけでなく、どこで動かすかも変わっていきます。</p>
+            <p class="cue">▶ 「いつもユーザーの最寄りで動く」とは<strong>言わない。</strong></p>
+            <p class="cue">▶ 「コンテナを一切使わない」も言い過ぎ。<strong>関数ごとにコンテナを立てない</strong>、が正しい。</p>
+          </aside>
+        </section>
+
+        <!-- 12 Cloud Run -->
+        <section class="slide">
+          <p class="label">第十二話　箱も、関数も</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <path filter="url(#wc)" d="M120 140 Q564 -10 1008 140" fill="none" stroke="#6c3e26" stroke-width="10" stroke-linecap="round" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <rect x="150" y="190" width="150" height="130" rx="10" fill="#ede3cf" />
+                <path d="M410 230 H570 V340 H410 Z" fill="#b08a5f" />
+                <path d="M410 230 L450 200 H610 L570 230 Z" fill="#c9a77c" />
+                <path d="M570 230 L610 200 V310 L570 340 Z" fill="#8f6c47" />
+                <circle cx="740" cy="265" r="72" fill="#9aa894" />
+                <path d="M668 265 H812 M740 193 V337 M690 220 Q740 240 790 220 M690 310 Q740 290 790 310" fill="none" stroke-width="2.5" />
+                <path d="M930 200 Q980 196 984 230 Q1010 270 990 330 Q960 350 930 350 Q900 350 870 330 Q850 270 876 230 Q880 196 930 200 Z" fill="#c9a77c" />
+                <ellipse cx="930" cy="204" rx="44" ry="10" fill="#8f6c47" />
+              </g>
+              <text class="svg-text" x="225" y="270" text-anchor="middle" font-size="38" font-weight="700" font-family="ui-monospace, monospace">f( )</text>
+              <g class="svg-text" font-size="22" font-weight="600" text-anchor="middle">
+                <text x="225" y="370">関数</text>
+                <text x="500" y="380">コンテナ</text>
+                <text x="740" y="372">エッジ</text>
+                <text x="930" y="380">バックエンド</text>
+              </g>
+            </svg>
+            <p class="chip">2019年　Google Cloud Run</p>
+          </div>
+          <p class="narr">箱も、Serverless になりました。</p>
+          <aside class="note">
+            <p>2019年、Google Cloud Run が発表されます。さっきの Docker の箱を覚えていますか。コンテナにしたアプリを、基盤の管理を任せたまま動かせるようになりました。</p>
+            <p>つまり Serverless は、関数だけのことではありません。関数も、コンテナも、エッジも、バックエンドサービスも、異なる形の抽象化です。</p>
+            <p class="cue">▶ 4つを横に<strong>指でなぞる。</strong>一直線の進化として話さない（並行して発展した）。</p>
+            <p class="cue">▶ <strong>予備:</strong>2025年には Cloudflare も Containers のパブリックベータを始めた。</p>
+          </aside>
+        </section>
+
+        <!-- 13 Hono -->
+        <section class="slide">
+          <p class="label">第十三話　寄り道</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                <rect x="60" y="250" width="160" height="110" rx="3" fill="#c9d3dc" transform="rotate(-10 140 305)" />
+                <path d="M84 282 H190 M84 306 H170 M84 330 H184" stroke="#788b95" stroke-width="3" transform="rotate(-10 140 305)" />
+                <path d="M440 300 V230 M440 230 L380 170 M440 230 L500 170 M380 170 L350 120 M380 170 L410 120 M500 170 L530 120" fill="none" stroke="#6c3e26" stroke-width="5" />
+                <circle cx="440" cy="230" r="12" fill="#ede3cf" />
+                <circle cx="380" cy="170" r="11" fill="#ede3cf" />
+                <circle cx="500" cy="170" r="11" fill="#ede3cf" />
+                <circle cx="350" cy="120" r="10" fill="#ede3cf" />
+                <circle cx="410" cy="120" r="10" fill="#ede3cf" />
+                <circle cx="530" cy="120" r="10" fill="#ede3cf" />
+                <path d="M440 96 Q420 70 436 44 Q440 64 452 58 Q446 40 462 26 Q478 60 460 96 Z" fill="#e07a4f" />
+                <path d="M444 92 Q438 76 446 64 Q452 76 456 92 Z" fill="#e8d27a" stroke="none" />
+                <path d="M620 260 Q700 190 780 200" fill="none" stroke="#856f51" stroke-width="5" />
+                <path d="M620 270 Q710 250 800 280" fill="none" stroke="#856f51" stroke-width="5" />
+                <path d="M620 280 Q700 330 790 360" fill="none" stroke="#856f51" stroke-width="5" />
+                <path d="M620 250 Q680 140 760 120" fill="none" stroke="#856f51" stroke-width="5" />
+                <ellipse cx="840" cy="116" rx="78" ry="26" fill="#9aa894" />
+                <ellipse cx="860" cy="200" rx="78" ry="26" fill="#9aa894" />
+                <ellipse cx="880" cy="284" rx="78" ry="26" fill="#9aa894" />
+                <ellipse cx="870" cy="366" rx="78" ry="26" fill="#9aa894" />
+              </g>
+              <g class="svg-text" font-size="20" font-weight="600" text-anchor="middle">
+                <text x="840" y="123">Workers</text>
+                <text x="860" y="207">Deno</text>
+                <text x="880" y="291">Bun</text>
+                <text x="870" y="373">Node.js</text>
+                <text x="140" y="410" fill="#788b95">アプリの設計図</text>
+                <text x="440" y="340">ルーター</text>
+              </g>
+              <use href="#engineer" x="230" y="210" width="105" height="189" />
+            </svg>
+            <p class="chip">2021年12月　Hono</p>
+            <p class="imagine">※ イメージ</p>
+          </div>
+          <p class="narr">アプリを作るために、<br />フレームワークを作りました。</p>
+          <aside class="note">
+            <p>2021年12月。和田さんは Cloudflare Workers でアプリを作ろうとしていました。でも、フレームワークなしではコードが長くなるし、好みに合うものも見つからない。そこで、自分でフレームワークを書き始めました。Hono、日本語の「炎」です。</p>
+            <p>……アプリを作る予定だったはずなんですが。エンジニアあるあるですね。本人も「典型的な yak shaving」と書いています。そのうえで、結果的に意味があった、とも。</p>
+            <p>Hono は Web 標準の API だけを使うので、Workers でも Deno でも Bun でも Node.js でも、同じコードが動きます。</p>
+            <p class="cue">▶ 「はずなんですが」で<strong>一拍。</strong></p>
+            <p class="cue">▶ ほかのフレームワークを<strong>下げない</strong>（本人も itty-router を「very nice」と書いている）。</p>
+            <p class="cue">▶ <strong>聞かれたら:</strong>最初の commit は 2021-12-14 19:26 UTC、npm に 0.0.1 を出したのは同日 20:08 UTC。いまは D1、KV、Queues、Workers Logs の中でも動いている。</p>
+          </aside>
+        </section>
+
+        <!-- 14 現代 -->
+        <section class="slide">
+          <p class="label">第十四話　そして</p>
+          <div class="illust">
+            <svg viewBox="0 0 1128 432" aria-hidden="true">
+              <use href="#server" x="600" y="70" width="190" height="323" opacity="0.25" />
+              <g filter="url(#wc)" stroke="#44382c" stroke-width="3" stroke-linejoin="round">
+                <path d="M170 410 V150 M190 410 V270 M960 410 V150 M940 410 V270" stroke="#6c3e26" stroke-width="7" />
+                <rect x="60" y="110" width="220" height="56" rx="4" fill="#d9bb92" />
+                <rect x="40" y="230" width="260" height="56" rx="4" fill="#d9bb92" />
+                <rect x="850" y="110" width="230" height="56" rx="4" fill="#d9bb92" />
+                <rect x="820" y="230" width="260" height="56" rx="4" fill="#d9bb92" />
+              </g>
+              <g class="svg-text" font-size="24" font-weight="700" text-anchor="middle">
+                <text x="170" y="147">IAM</text>
+                <text x="170" y="267">コールドスタート</text>
+                <text x="965" y="147">実行時間の制限</text>
+                <text x="950" y="267">サービスへの依存</text>
+              </g>
+              <use href="#engineer" x="440" y="200" width="118" height="212" />
+            </svg>
+            <p class="bubble" style="left: 330px; top: 70px">これでようやく、<br />コードを書けますね。</p>
+            <p class="bubble narrator" style="left: 600px; top: 330px; white-space: nowrap">……まず IAM を書きましょう。</p>
+          </div>
+          <p class="narr">考えることは、変わりました。</p>
+          <aside class="note">
+            <p>こうして、エンジニアくんはサーバーの管理から解放されたように見えました。</p>
+            <p>エンジニアくん「これでようやく、コードを書けますね。」</p>
+            <p>……まず IAM を書きましょう。</p>
+            <p>権限の設定、コールドスタート、実行時間の制限、サービスへの依存。考えることは無くなっていません。変わったのです。</p>
+            <p class="cue">▶ 語り手の台詞は<strong>一段低い声で。</strong></p>
+            <p class="cue">▶ IAM はアクセス権限の管理。<strong>基盤に任せる利点は否定しない。</strong></p>
+            <p class="cue">▶ <strong>予備:</strong>Prime Video の監視ツールは、サーバーレス構成を一つのプロセスにまとめてインフラ費を90%以上下げた（対象は監視ツール1つ。「Prime Video がサーバーレスをやめた」は誤り）。</p>
+          </aside>
+        </section>
+
+        <!-- 15 結末 -->
+        <section class="slide ending">
+          <h1>The server never disappeared.</h1>
+          <p class="coda">めでたし、めでたし。</p>
+          <aside class="note">
+            <p>サーバーは消えていません。管理を任せる相手と、私たちが考えるべきことが変わったのです。</p>
+            <p>それでも、コードを書くことに集中できる時間は、確かに増えました。その歴史が Serverless です。</p>
+            <p>めでたし、めでたし。</p>
+            <p class="cue">▶ 木枠が消えるまで<strong>黙る。</strong></p>
+            <p class="cue">▶ 「めでたし、めでたし」で<strong>礼。</strong></p>
+          </aside>
+        </section>
+
+        <!-- 16 出典 -->
+        <section class="slide ending credits">
+          <h2>出典</h2>
+          <ul>
+            <li><span>1961</span>Computer History Museum「Timeline of Computer History 1961」/ CTSS 50周年冊子（IEEE CS, 2011）</li>
+            <li><span>1966</span>Tom Van Vleck「The IBM 7094 and CTSS」（multicians.org）</li>
+            <li><span>1969</span>Leonard Kleinrock「The Day the Infant Internet Uttered its First Words」（UCLA）</li>
+            <li><span>1989</span>CERN「CERN celebrates 20th anniversary of World Wide Web」（2009）</li>
+            <li><span>1990</span>CERN「A short history of the Web」</li>
+            <li><span>1993</span>RFC 3875「The Common Gateway Interface Version 1.1」（2004）</li>
+            <li><span>2006</span>AWS What's New（S3: 2006-03-13 / EC2 beta: 2006-08-24）/ Jeff Barr「Amazon EC2 Beta」</li>
+            <li><span>2007</span>Adam Wiggins「The Big Kickoff: Sign Up for the Heroku Waiting List」</li>
+            <li><span>2008</span>Google App Engine Blog「Introducing Google App Engine + our new blog」/「We're up and running!」</li>
+            <li><span>2012</span>Firebase Blog「Developers, meet Firebase!」</li>
+            <li><span>2013</span>Docker Blog「Docker: Nine Years YOUNG」/「dotCloud, Inc. is Becoming Docker, Inc.」/ PyVideo（PyCon US 2013）</li>
+            <li><span>2014</span>AWS「Introducing AWS Lambda」/ Jeff Barr「AWS Lambda – Run Code in the Cloud」</li>
+            <li><span>2015</span>AWS News Blog「AWS Lambda Update – Production Status…」</li>
+            <li><span>2017</span>AWS「Summary of the Amazon S3 Service Disruption」/ @awscloud（2017-02-28）</li>
+            <li><span>2017</span>Kenton Varda「Introducing Cloudflare Workers」/ Cloudflare「Workers is now on Open Beta」</li>
+            <li><span>2019</span>UC Berkeley「Cloud Programming Simplified」/ Google Cloud「Announcing Cloud Run」</li>
+            <li><span>2020</span>AWS「1ms Billing Granularity」/ 2022「up to 10 GB Ephemeral Storage」</li>
+            <li><span>2021</span>Yusuke Wada「The story of web framework Hono」（2024）/ Hono docs</li>
+            <li><span>2026</span>AWS Compute Blog「30-minute timeout for … Lambda Event Functions」</li>
+          </ul>
+          <aside class="note">
+            <p class="cue">▶ 投影しなくてよい。<strong>公開版で読めるように置いておく。</strong>詳しい URL は references.md。</p>
+          </aside>
+        </section>
+      </div>
+    </main>
+    <div id="progress"></div>
+
+    <script>
+      /* ---- 共通部分: 触らない ------------------------------------------------ */
+      // 投影画面（通常）、発表者ビュー（?presenter）、発表者ビューの中のプレビュー（?embed）の 3 つで動く。
+      const params = new URLSearchParams(location.search);
+      const mode = params.has("presenter") ? "presenter" : params.has("embed") ? "embed" : "main";
+      document.documentElement.dataset.mode = mode;
+
+      const slides = [...document.querySelectorAll(".slide")];
+      let current = 0;
+      let started = false;
+
+      // ページが変わったら window に "slidechange"（detail: { from, to }）を出す。
+      // デザイン側の演出はこれを受けて動かす。最初の表示では出さない。
+      const show = (index) => {
+        const from = current;
+        current = Math.min(Math.max(index, 0), slides.length - 1);
+        slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
+        document.documentElement.style.setProperty(
+          "--progress",
+          slides.length > 1 ? current / (slides.length - 1) : 1,
+        );
+        history.replaceState(null, "", `#${current + 1}`);
+        if (started && from !== current) {
+          dispatchEvent(new CustomEvent("slidechange", { detail: { from, to: current } }));
+        }
+      };
+
+      const fit = () => {
+        const scale = Math.min(innerWidth / 1280, innerHeight / 720);
+        document.documentElement.style.setProperty("--scale", scale);
+      };
+
+      const toggleFullscreen = () =>
+        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+      const openPresenter = () =>
+        window.open(`${location.pathname}?presenter#${current + 1}`, `presenter:${location.pathname}`, "popup,width=1280,height=800");
+
+      const KEYS = {
+        ArrowRight: () => show(current + 1),
+        ArrowDown: () => show(current + 1),
+        PageDown: () => show(current + 1),
+        " ": () => show(current + 1),
+        ArrowLeft: () => show(current - 1),
+        ArrowUp: () => show(current - 1),
+        PageUp: () => show(current - 1),
+        Home: () => show(0),
+        End: () => show(slides.length - 1),
+        f: toggleFullscreen,
+      };
+      if (mode === "main") KEYS.p = openPresenter;
+
+      addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const action = KEYS[event.key];
+        if (!action) return;
+        event.preventDefault();
+        action();
+      });
+      addEventListener("resize", fit);
+
+      fit();
+      show(Number(location.hash.slice(1)) - 1 || 0);
+      started = true;
+
+      // ---- 投影画面と発表者ビューの同期 ---------------------------------------
+      // どちらでページを送っても、もう片方が同じページに追いつく。
+      const channel = mode === "embed" ? null : new BroadcastChannel(`slides:${location.pathname}`);
+      addEventListener("slidechange", () => channel?.postMessage({ type: "index", index: current }));
+      channel?.addEventListener("message", ({ data }) => {
+        if (data.type === "index" && data.index !== current) show(data.index);
+        if (data.type === "hello" && mode === "main") channel.postMessage({ type: "index", index: current });
+      });
+
+      // プレビューは URL の # が変わったらそのページを出す。file:// で開いても動くように、
+      // 発表者ビューは iframe の中の関数を直接呼ばず、# だけを書き換える。
+      if (mode === "embed") {
+        addEventListener("hashchange", () => show(Number(location.hash.slice(1)) - 1 || 0));
+      }
+
+      // ---- 発表者ビュー -------------------------------------------------------
+      if (mode === "presenter") {
+        document.title = `発表者ビュー — ${document.title}`;
+        const root = document.createElement("div");
+        root.id = "presenter";
+        root.innerHTML = `
+          <header>
+            <span class="p-count"></span>
+            <span class="p-timer">00:00</span>
+            <button type="button" class="p-reset">タイマーをリセット（r）</button>
+            <span class="p-clock"></span>
+            <span class="p-keys">← → でめくる ／ 投影画面と同期</span>
+          </header>
+          <div class="p-current"><iframe title="現在のページ"></iframe></div>
+          <div class="p-side">
+            <p class="p-next-label">次のページ</p>
+            <div class="p-next"><iframe title="次のページ"></iframe><div class="p-end" hidden>おしまい</div></div>
+            <div class="p-note"></div>
+          </div>`;
+        document.body.append(root);
+
+        const $ = (selector) => root.querySelector(selector);
+        const currentFrame = $(".p-current iframe");
+        const nextFrame = $(".p-next iframe");
+
+        // # だけを変えるので、iframe は読み込み直さずにページだけ切り替わる。
+        const moveFrame = (frame, index) => {
+          frame.src = `${location.pathname}?embed#${index + 1}`;
+        };
+
+        const render = () => {
+          const isLast = current === slides.length - 1;
+          $(".p-count").textContent = `${current + 1} / ${slides.length}`;
+          $(".p-note").innerHTML = slides[current].querySelector(".note")?.innerHTML ?? "";
+          $(".p-note").scrollTop = 0;
+          moveFrame(currentFrame, current);
+          nextFrame.hidden = isLast;
+          $(".p-end").hidden = !isLast;
+          if (!isLast) moveFrame(nextFrame, current + 1);
+        };
+
+        let startedAt = Date.now();
+        const pad = (n) => String(n).padStart(2, "0");
+        const tick = () => {
+          const seconds = Math.floor((Date.now() - startedAt) / 1000);
+          $(".p-timer").textContent = `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+          const now = new Date();
+          $(".p-clock").textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        };
+        const resetTimer = () => {
+          startedAt = Date.now();
+          tick();
+        };
+        KEYS.r = resetTimer;
+        $(".p-reset").addEventListener("click", resetTimer);
+
+        addEventListener("slidechange", render);
+        setInterval(tick, 1000);
+        tick();
+        render();
+        channel.postMessage({ type: "hello" });
+      }
+    </script>
+
+    <script>
+      /* ---- デザイン: 紙の引き抜き ------------------------------------------- */
+      // 次へ: 今の紙を右に引き抜いて、奥の紙を見せる。前へ: 紙を右から戻す。
+      // 投影画面でだけ動かす。発表者ビューのプレビューはすぐ切り替える。
+      const TRANSITION_MS = 650;
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      let transitionTimer = 0;
+
+      const endTransition = () => {
+        clearTimeout(transitionTimer);
+        slides.forEach((slide) => slide.classList.remove("leaving", "under", "entering"));
+      };
+
+      addEventListener("slidechange", ({ detail: { from, to } }) => {
+        endTransition();
+        if (mode !== "main" || reducedMotion.matches) return;
+        if (to > from) {
+          slides[from].classList.add("leaving");
+        } else {
+          slides[from].classList.add("under");
+          slides[to].classList.add("entering");
+        }
+        transitionTimer = setTimeout(endTransition, TRANSITION_MS);
+      });
+    </script>
+  </body>
+</html>

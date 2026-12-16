@@ -1,0 +1,8 @@
+{
+  "title": "むかしむかし、サーバーがありました。",
+  "description": "Serverless の歴史を、昭和の紙芝居で。タイムシェアリングから Lambda、Workers、Hono まで、サーバーを見えなくしてきた人類のお話。",
+  "author": "tanahiro2010",
+  "date": "2026-12-16",
+  "slug": "serverless-history",
+  "published": true
+}
