@@ -4,6 +4,7 @@ import json
 import hashlib
 import shutil
 import subprocess
+from pathlib import Path
 from datetime import date
 
 CACHE_PATH = os.path.join(os.getcwd(), "cache.json")
@@ -81,8 +82,8 @@ ARGUMENTS = {
         "function": "delete_project_structure",
     },
     "--export": {
-        "description": "Export Marp slides to PDF.",
-        "function": "export_marp",
+        "description": "Export changed decks to PDF (slides/html is printed with Chrome).",
+        "function": "export_pdf",
     },
     "--help": {"description": "Display this help message.", "function": "display_help"},
 }
@@ -173,80 +174,126 @@ def delete_project_structure():
     return 0
 
 
-def export_marp():
-    projects = []
-    # slides/html は手書きの HTML なので PDF 化の対象ではない。
-    for project_root in PROJECT_ROOTS[:HTML_TYPE]:
+def find_chrome():
+    """slides/html の PDF 化に使う Chrome を探す。marp-cli と同じく CHROME_PATH を優先する。"""
+    candidates = [
+        os.environ.get("CHROME_PATH"),
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        shutil.which("google-chrome"),
+        shutil.which("chromium"),
+        shutil.which("chromium-browser"),
+    ]
+    return next((path for path in candidates if path and os.path.exists(path)), None)
+
+
+def pdf_command(source_file, output_file):
+    """デッキを PDF にするコマンド。slides/html は Chrome の印刷、それ以外は Marp。"""
+    if source_file.endswith(".html"):
+        chrome = find_chrome()
+        if chrome is None:
+            return None
+        # 印刷のレイアウト（1 枚 = 1280x720 の 1 ページ）は slide.html の @media print が決める。
+        # virtual-time-budget は、JS とフォントの読み込みを待ってから印刷させるため。
+        return [
+            chrome,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            "--virtual-time-budget=3000",
+            f"--print-to-pdf={output_file}",
+            Path(source_file).resolve().as_uri(),
+        ]
+    return ["marp", source_file, "-o", output_file, "--pdf", "--allow-local-files"]
+
+
+def find_decks():
+    """(デッキ名, 原稿ファイル) を返す。slides/html は slide.html、それ以外は slide.md。"""
+    decks = []
+    for index, project_root in enumerate(PROJECT_ROOTS):
         root_path = os.path.join(os.getcwd(), project_root)
         if not os.path.isdir(root_path):
             continue
-        for project in os.listdir(root_path):
+        source_name = "slide.html" if index == HTML_TYPE else "slide.md"
+        for project in sorted(os.listdir(root_path)):
             project_path = os.path.join(root_path, project)
-            if os.path.isdir(project_path):
-                projects.append((project, project_path))
-    if not projects:
+            if project.startswith("_") or not os.path.isdir(project_path):
+                continue  # _template は雛形なので出さない
+            source_file = os.path.join(project_path, source_name)
+            if os.path.exists(source_file):
+                decks.append((project, source_file))
+            else:
+                print(f"No '{source_name}' found in project '{project}'. Skipping export.")
+    return decks
+
+
+def load_cache():
+    if not os.path.exists(CACHE_PATH):
+        return {}
+    with open(CACHE_PATH, "r") as cache_file:
+        return json.loads(cache_file.read() or "{}")
+
+
+def save_cache(cache):
+    with open(CACHE_PATH, "w") as cache_file:
+        json.dump(cache, cache_file, indent=2)
+
+
+def is_unchanged(cache, source_file):
+    entry = cache.get(source_file, {})
+    if entry.get("date") == os.path.getmtime(source_file):
+        return True
+    with open(source_file, "rb") as f:
+        return entry.get("sha256") == hashlib.sha256(f.read()).hexdigest()
+
+
+def remember(cache, source_file):
+    with open(source_file, "rb") as f:
+        cache[source_file] = {
+            "sha256": hashlib.sha256(f.read()).hexdigest(),
+            "date": os.path.getmtime(source_file),
+        }
+    save_cache(cache)
+
+
+def export_pdf():
+    decks = find_decks()
+    if not decks:
         print("No projects found in the configured project directories.")
         return 1
 
-    cache = {}
-    if not os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, "w") as cache_file:
-            json.dump({}, cache_file)
-    else:
-        with open(CACHE_PATH, "r") as cache_file:
-            cache = json.loads(cache_file.read() or "{}")
+    cache = load_cache()
+    failed = False
+    for project, source_file in decks:
+        if is_unchanged(cache, source_file):
+            print(f"Skipping '{source_file}' as it has not changed since the last export.")
+            continue
 
-    for project, project_path in projects:
-        slide_file = os.path.join(project_path, "slide.md")
-        if os.path.exists(slide_file):
-            if slide_file in cache and cache[slide_file]["date"] == os.path.getmtime(
-                slide_file
-            ):
-                print(
-                    f"Skipping '{slide_file}' as it has not changed since the last export."
-                )
-                continue
+        output_dir = os.path.join(os.path.dirname(source_file), "outputs")
+        os.makedirs(output_dir, exist_ok=True)
+        output_file = os.path.join(output_dir, f"{project}.pdf")
 
-            with open(slide_file, "rb") as f:
-                file_content = f.read()
-            hashed_content = hashlib.sha256(file_content).hexdigest()
+        command = pdf_command(source_file, output_file)
+        if command is None:
+            print(
+                f"Export failed for project '{project}': Chrome が見つかりません。"
+                "CHROME_PATH に Chrome か Chromium の実行ファイルを指定してください。"
+            )
+            failed = True
+            continue
 
-            if hashed_content != cache.get(slide_file, {}).get("sha256"):
-                cache[slide_file] = {
-                    "sha256": hashed_content,
-                    "date": os.path.getmtime(slide_file),
-                }
-                with open(CACHE_PATH, "w") as cache_file:
-                    json.dump(cache, cache_file, indent=2)
-            else:
-                print(
-                    f"Skipping '{slide_file}' as it has not changed since the last export."
-                )
-                continue
-
-            output_dir = os.path.join(project_path, "outputs")
-            if not os.path.exists(output_dir):
-                os.makedirs(output_dir)
-
-            output_file = os.path.join(output_dir, f"{project}.pdf")
-            commands = [
-                "marp",
-                slide_file,
-                "-o",
-                output_file,
-                "--pdf",
-                "--allow-local-files",
-            ]
-            print(f"Exporting '{slide_file}' to '{output_file}'...")
-
-            result = subprocess.run(commands, capture_output=True, text=True)
-            if result.returncode == 0:
-                print(f"Export successful: {output_file}")
-            else:
-                print(f"Export failed for project '{project}'.")
-                print(f"Error: {result.stderr}")
+        print(f"Exporting '{source_file}' to '{output_file}'...")
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode == 0 and os.path.exists(output_file):
+            # 書き出せたときだけ記録する。失敗したデッキは次回もう一度試す。
+            remember(cache, source_file)
+            print(f"Export successful: {output_file}")
         else:
-            print(f"No 'slide.md' found in project '{project}'. Skipping export.")
+            print(f"Export failed for project '{project}'.")
+            print(f"Error: {result.stderr}")
+            failed = True
+
+    return 1 if failed else 0
 
 
 def display_help():

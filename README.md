@@ -51,7 +51,7 @@ python3 main.py --create
 
 ```sh
 make slide '<名前>'          # HTML と PDF を原稿フォルダに出す
-python3 main.py --export     # 変更のあったデッキだけ PDF に出す
+python3 main.py --export     # 変更のあったデッキだけ PDF に出す（slides/html も。Chrome で印刷する）
 ```
 
 ### 記事を書く
