@@ -1,0 +1,1649 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap">
+<title>そろそろDupinを使おう。</title>
+<meta name="description" content="オープンソースのmacOS向けランチャーDupinの紹介">
+<meta name="author" content="田中博悠 / tanahiro2010">
+<meta name="generator" content="ippon-slides">
+<style>:root {
+  --slide-bg: #000;
+  --slide-fg: #fff;
+  --slide-accent: #ff6a00;
+  --slide-accent-2: #ff6a00;
+  --slide-muted: #8a8a8a;
+  --slide-code-bg: #0d0d0d;
+  --slide-border: rgba(255, 255, 255, 0.12);
+  --slide-font: -apple-system, 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+  /* macOS には凸版文久見出しゴシックが入っている。ない環境では本文フォントに落ちる */
+  --slide-display-font: 'Toppan Bunkyu Midashi Gothic', '凸版文久見出しゴシック', var(--slide-font);
+  --slide-mono: 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* 1280x720 で 16px。画面の短い辺に合わせて rem ごと拡大縮小する */
+html {
+  font-size: max(16px, min(1.25vw, 2.223vh));
+  touch-action: manipulation;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+body {
+  background: var(--slide-bg);
+  color: var(--slide-fg);
+  font-family: var(--slide-font);
+  overflow: hidden;
+}
+#deck {
+  position: fixed;
+  inset: 0;
+}
+
+/* ---------- slide ---------- */
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6vh 9vw;
+  box-sizing: border-box;
+  overflow: auto;
+  /* 日本語を文節で改行する（Chrome 119+） */
+  word-break: auto-phrase;
+}
+.slide pre {
+  word-break: normal;
+}
+.slide.active {
+  display: flex;
+  animation: slide-in 0.25s ease;
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.slide > :first-child {
+  margin-top: 0;
+}
+
+.slide h1 {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(2.2rem, 5vw, 3.6rem) * var(--slide-size, 1));
+  line-height: 1.15;
+  margin: 0 0 1.5rem;
+}
+.slide h2 {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(1.8rem, 4vw, 2.6rem) * var(--slide-size, 1));
+  line-height: 1.2;
+  margin: 0 0 2.2rem;
+}
+.slide h3 {
+  font-size: calc(clamp(1.4rem, 3vw, 1.9rem) * var(--slide-size, 1));
+  margin: 0 0 1rem;
+}
+.slide p,
+.slide li {
+  font-size: calc(clamp(1.1rem, 2.2vw, 1.5rem) * var(--slide-size, 1));
+  line-height: 1.6;
+}
+.slide ul,
+.slide ol {
+  padding-left: 1.4em;
+  margin: 0 0 1rem;
+}
+.slide li {
+  margin: 0.35em 0;
+}
+.slide li > ul {
+  margin: 0;
+}
+.slide li li {
+  font-size: 0.85em;
+  color: var(--slide-muted);
+}
+.slide a {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+/* 太字 = アクセントカラー */
+.slide strong {
+  font-weight: 700;
+  color: var(--slide-accent-2);
+}
+.slide strong code {
+  color: inherit;
+}
+.slide .arrow {
+  color: var(--slide-muted);
+  font-family: 'Hiragino Sans', system-ui, sans-serif;
+  font-weight: 800;
+}
+.slide img {
+  max-height: 58vh;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  margin: 1rem auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.img-caption {
+  display: block;
+  text-align: center;
+  margin-top: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--slide-muted);
+}
+
+/* `::qr::` URL の QR コード（背景色に関係なく読めるよう白地のまま） */
+.slide .qr {
+  /* 幅は figure 側で決める（SVG の素の大きさに縮まないように） */
+  width: min(calc(38vh * var(--slide-size, 1)), 100%);
+  margin: 1rem auto;
+  text-align: center;
+}
+.slide .qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+.slide .qr figcaption {
+  margin-top: 0.4rem;
+  font-family: var(--slide-mono);
+  font-size: 0.85rem;
+  color: var(--slide-muted);
+  overflow-wrap: anywhere;
+}
+
+/* `::wide::` 左右の余白を詰める */
+.slide.wide {
+  padding-left: 3vw;
+  padding-right: 3vw;
+}
+
+/* `::right::` 2 カラム */
+.slide .cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4vw;
+  align-items: start;
+  width: 100%;
+}
+.slide .cols.left-wide {
+  grid-template-columns: 1.4fr 1fr;
+}
+.slide .cols.right-wide {
+  grid-template-columns: 1fr 1.4fr;
+}
+.slide .cols.center {
+  align-items: center;
+}
+.slide .cols > * > :first-child {
+  margin-top: 0;
+}
+.slide .cols pre {
+  margin-top: 0;
+}
+
+/* `::center::` 1 枚 1 メッセージ */
+.slide.center {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.slide.center h1,
+.slide.center h2 {
+  margin-bottom: 0.4em;
+}
+.slide.center p {
+  font-family: var(--slide-display-font);
+  font-size: calc(clamp(1.8rem, 4.5vw, 3.5rem) * var(--slide-size, 1));
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 0.2em 0;
+}
+.slide.center ul,
+.slide.center ol {
+  text-align: left;
+}
+.slide.center pre {
+  text-align: left;
+  max-width: 100%;
+}
+
+/* `-# ` で始まる段落は小さい注釈 */
+.slide .note,
+.slide.center p.note {
+  font-family: var(--slide-font);
+  font-weight: 400;
+  color: var(--slide-muted);
+}
+.slide .note {
+  font-size: calc(clamp(0.95rem, 1.8vw, 1.25rem) * var(--slide-size, 1));
+}
+.slide.center p.note {
+  font-size: clamp(1.2rem, 2.6vw, 2.1rem);
+}
+
+/* `::title::` 表紙 */
+.slide.title {
+  padding-bottom: 8vh;
+}
+.slide.title h1 {
+  margin-top: auto;
+  font-size: calc(clamp(2.6rem, 7vw, 5.2rem) * var(--slide-size, 1));
+  line-height: 1.2;
+}
+.slide.title p {
+  font-size: clamp(1.3rem, 2.6vw, 1.9rem);
+  font-weight: 600;
+  margin: 0.2em 0;
+}
+.slide.title p:last-child {
+  margin-top: auto;
+  font-size: clamp(1rem, 1.8vw, 1.3rem);
+  color: var(--slide-muted);
+}
+
+/* `::bg=white::` 明るい背景 */
+.slide.light {
+  --slide-fg: #1f1f1f;
+  --slide-accent-2: #e85d00;
+  --slide-muted: #777;
+  --slide-border: rgba(0, 0, 0, 0.12);
+  --slide-code-bg: #f0f0f0;
+  color: var(--slide-fg);
+}
+
+.slide blockquote {
+  border-left: 4px solid var(--slide-accent-2);
+  margin: 0 0 1rem;
+  padding: 0.2rem 0 0.2rem 1.2rem;
+  color: var(--slide-muted);
+}
+
+.slide table {
+  border-collapse: collapse;
+  font-size: calc(clamp(1rem, 2vw, 1.35rem) * var(--slide-size, 1));
+  margin: 0 auto 1rem 0;
+}
+.slide.center table {
+  margin: 0 auto;
+}
+.slide th,
+.slide td {
+  padding: 0.5em 1.2em;
+  border-bottom: 1px solid var(--slide-border);
+  text-align: left;
+}
+.slide th {
+  color: var(--slide-muted);
+  font-weight: 600;
+}
+.slide td.num,
+.slide th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- code ---------- */
+
+.slide pre {
+  position: relative;
+  font-family: var(--slide-mono);
+  font-size: calc(clamp(0.8rem, 1.35vw, 1rem) * var(--slide-size, 1));
+  background: var(--slide-code-bg);
+  border: 1px solid var(--slide-border);
+  padding: 1.2rem 1.5rem;
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 64vh;
+  line-height: 1.5;
+  margin: 0 0 1rem;
+}
+.slide pre code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.slide pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 0.5rem;
+  right: 0.8rem;
+  font-size: 0.7rem;
+  color: var(--slide-muted);
+  opacity: 0.6;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.slide :not(pre) > code {
+  font-family: var(--slide-mono);
+  background: rgba(127, 127, 127, 0.18);
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+/* ハイライト（atom-one-dark 寄り） */
+.hl-c {
+  color: #7f848e;
+  font-style: italic;
+}
+.hl-s {
+  color: #98c379;
+}
+.hl-k {
+  color: #c678dd;
+}
+.hl-n {
+  color: #d19a66;
+}
+.hl-f {
+  color: #61afef;
+}
+.hl-t {
+  color: #e5c07b;
+}
+.hl-i {
+  color: #56b6c2;
+}
+/* console */
+.hl-prompt {
+  color: var(--slide-accent-2);
+  user-select: none;
+}
+.hl-cmd {
+  color: #fff;
+  font-weight: 600;
+}
+.light .hl-cmd {
+  color: #1f1f1f;
+}
+.hl-out {
+  color: #abb2bf;
+}
+.hl-err {
+  color: #ef5350;
+  font-weight: 600;
+}
+.hl-ok {
+  color: #98c379;
+}
+/* `!! ` を付けた行は行全体を帯でハイライト */
+.hl-mark {
+  display: inline-block;
+  width: calc(100% + 3rem);
+  margin: 0 -1.5rem;
+  padding: 0 1.5rem;
+  box-sizing: border-box;
+  background: rgba(255, 106, 0, 0.16);
+  box-shadow: inset 3px 0 0 var(--slide-accent-2);
+}
+
+/* コードブロック右上のコピーボタン（deck.js が付ける） */
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0.25em 0.7em;
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+.slide pre:hover .copy-btn,
+.copy-btn:focus-visible {
+  opacity: 1;
+}
+.copy-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.copy-btn.copied {
+  color: #fff;
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+  opacity: 1;
+}
+
+/* ---------- ::http:: プレイグラウンド ---------- */
+
+.slide .http {
+  border: 1px solid var(--slide-border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0 0 1rem;
+  font-size: calc(clamp(0.85rem, 1.5vw, 1.1rem) * var(--slide-size, 1));
+}
+.http-req {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.6em 0.9em;
+  background: var(--slide-code-bg);
+  border-bottom: 1px solid var(--slide-border);
+}
+.http-method {
+  font-family: var(--slide-mono);
+  font-weight: 700;
+  font-size: 0.85em;
+  padding: 0.15em 0.6em;
+  border-radius: 5px;
+  background: rgba(127, 127, 127, 0.2);
+  color: var(--slide-fg);
+  letter-spacing: 0.03em;
+}
+.http-method.m-get {
+  color: #61afef;
+}
+.http-method.m-post {
+  color: #98c379;
+}
+.http-method.m-put,
+.http-method.m-patch {
+  color: #e5c07b;
+}
+.http-method.m-delete {
+  color: #ef5350;
+}
+.http-url {
+  font-family: var(--slide-mono);
+  font-size: 0.9em;
+  color: var(--slide-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.http-send {
+  flex: none;
+  padding: 0.25em 0.9em;
+  font: inherit;
+  font-size: 0.8em;
+  color: #ddd;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.light .http-send {
+  color: #333;
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.18);
+}
+.http-send:hover {
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+  color: #fff;
+}
+.http-send:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.http-res {
+  padding: 0.7em 0.9em;
+}
+.http-status {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7em;
+  font-family: var(--slide-mono);
+  margin-bottom: 0.6em;
+}
+.http-code {
+  font-weight: 700;
+}
+.http-code.s-2xx {
+  color: #98c379;
+}
+.http-code.s-3xx {
+  color: #61afef;
+}
+.http-code.s-4xx {
+  color: #e5c07b;
+}
+.http-code.s-1xx,
+.http-code.s-5xx {
+  color: #ef5350;
+}
+.http-statustext {
+  color: var(--slide-fg);
+}
+.http-time {
+  margin-left: auto;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+}
+.http-errmsg {
+  color: #ef5350;
+  font-weight: 600;
+}
+.http-headers {
+  margin-bottom: 0.6em;
+}
+.http-headers summary {
+  cursor: pointer;
+  color: var(--slide-muted);
+  font-size: 0.85em;
+  user-select: none;
+}
+.http-headers table {
+  margin: 0.5em 0 0;
+  font-family: var(--slide-mono);
+  font-size: 0.8em;
+  border-collapse: collapse;
+}
+.http-headers td {
+  padding: 0.15em 0.9em 0.15em 0;
+  border: 0;
+  vertical-align: top;
+  word-break: break-all;
+}
+.http-headers .http-hk {
+  color: #56b6c2;
+  white-space: nowrap;
+}
+.http-headers .http-hv {
+  color: var(--slide-muted);
+}
+.slide .http-res pre {
+  margin: 0;
+  max-height: 42vh;
+}
+.http-msg {
+  color: var(--slide-muted);
+  font-size: 0.85em;
+  margin: 0.5em 0 0;
+}
+
+/* ---------- Spotlight / Zoom（画像・コードの拡大） ---------- */
+
+.slide pre {
+  cursor: zoom-in;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vmin;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.9);
+  cursor: zoom-out;
+  animation: zoom-fade 0.15s ease;
+}
+@keyframes zoom-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.zoom img {
+  max-width: 92vw;
+  max-height: 92vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+.zoom pre.zoom-code {
+  margin: 0;
+  max-width: 92vw;
+  max-height: 88vh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 1.5rem 1.8rem;
+  font-family: var(--slide-mono);
+  font-size: clamp(1rem, 2.1vw, 1.7rem);
+  line-height: 1.6;
+  color: var(--slide-fg);
+  background: var(--slide-code-bg);
+  border: 1px solid var(--slide-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+  cursor: default;
+}
+.zoom-code .zc-line {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 0 0.4em;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+.zoom-code .zc-line:hover {
+  background: rgba(127, 127, 127, 0.16);
+}
+.zoom-code.dimmed .zc-line:not(.spot) {
+  opacity: 0.3;
+}
+.zoom-code .zc-line.spot {
+  background: rgba(255, 106, 0, 0.18);
+  box-shadow: inset 3px 0 0 var(--slide-accent-2);
+  opacity: 1;
+}
+
+/* ---------- chrome ---------- */
+
+#progress {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  width: 0;
+  background: var(--slide-accent);
+  transition: width 0.2s ease;
+  z-index: 10;
+}
+#counter,
+#timer,
+#hint {
+  font-family: system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+  position: fixed;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+  z-index: 10;
+}
+#counter {
+  bottom: 12px;
+  right: 18px;
+  font-size: 0.9rem;
+}
+#timer {
+  bottom: 34px;
+  right: 18px;
+  font-size: 0.95rem;
+}
+#hint {
+  bottom: 12px;
+  left: 18px;
+  font-size: 0.8rem;
+  opacity: 0.6;
+}
+:fullscreen #hint {
+  display: none;
+}
+@media (pointer: coarse) {
+  #hint {
+    display: none;
+  }
+}
+
+/* ---------- overview（o / Esc） ---------- */
+
+#overview {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: center;
+  gap: 20px;
+  padding: 28px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: #29292c;
+}
+body.overview #overview {
+  display: flex;
+}
+body.overview #deck,
+body.overview #progress,
+body.overview #counter,
+body.overview #timer,
+body.overview #hint,
+body.overview #presenter {
+  display: none;
+}
+.ov-item {
+  cursor: pointer;
+}
+.ov-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--slide-bg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.ov-item.current .ov-frame {
+  outline: 3px solid var(--slide-accent);
+  outline-offset: 2px;
+}
+.ov-item:hover .ov-frame {
+  border-color: var(--slide-accent);
+}
+.ov-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+#overview .slide {
+  display: flex;
+  animation: none;
+  overflow: hidden;
+}
+.ov-num {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--slide-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ov-item.current .ov-num {
+  color: var(--slide-fg);
+  font-weight: 600;
+}
+
+/* ---------- presenter（p / 別ウィンドウ） ---------- */
+
+#presenter {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  box-sizing: border-box;
+  padding: 24px;
+  gap: 24px;
+  background: #1c1c1f;
+  color: #fff;
+  font-family: system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+}
+body.presenter #presenter {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+body.presenter #deck,
+body.presenter #progress,
+body.presenter #counter,
+body.presenter #timer,
+body.presenter #hint,
+body.presenter #overview {
+  display: none;
+}
+
+.pv-left {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.pv-slot:last-child {
+  opacity: 0.85;
+}
+.pv-slot:last-child .pv-frame {
+  width: 62%;
+}
+.pv-label {
+  font-size: 0.85rem;
+  color: #9a9aa0;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.pv-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--slide-bg);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.4);
+}
+.pv-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+#presenter .slide {
+  display: flex;
+  animation: none;
+  overflow: hidden;
+}
+
+.pv-right {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.pv-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.pv-elapsed {
+  font-size: 2.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.pv-wall {
+  font-size: 1rem;
+  color: #9a9aa0;
+  font-variant-numeric: tabular-nums;
+}
+.pv-controls {
+  display: flex;
+  gap: 10px;
+}
+.pv-controls button {
+  flex: 1;
+  padding: 10px 0;
+  font-size: 1.1rem;
+  color: #fff;
+  background: #2e2e33;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pv-controls button:hover {
+  background: var(--slide-accent);
+  border-color: var(--slide-accent);
+}
+.pv-notes {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
+  background: #242428;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.pv-notes .pv-empty {
+  color: #76767c;
+}
+
+/* ---------- PDF（ブラウザの印刷 → PDF に保存） ---------- */
+
+@media print {
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+  html {
+    font-size: 16px;
+  }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #deck {
+    position: static;
+  }
+  .slide {
+    display: flex !important;
+    position: relative;
+    width: 1280px;
+    height: 720px;
+    padding: 43px 115px;
+    animation: none !important;
+    overflow: hidden;
+    break-after: page;
+    background: var(--slide-bg);
+  }
+  .slide.wide {
+    padding-left: 38px;
+    padding-right: 38px;
+  }
+  .slide.center p {
+    font-size: calc(3.5rem * var(--slide-size, 1));
+  }
+  .slide.title h1 {
+    font-size: calc(5.2rem * var(--slide-size, 1));
+  }
+  #progress,
+  #counter,
+  #timer,
+  #hint,
+  #overview,
+  #presenter,
+  .copy-btn,
+  .http-send,
+  .zoom {
+    display: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div id="deck">
+<section class="slide title"><h1>そろそろDupinを使おう。</h1><p>田中博悠</p><p>December 20, 2026</p></section>
+<section class="slide"><h2>田中博悠 / tanahiro2010</h2><div class="cols"><div><ul><li>High School Student</li><li>Maintaining ccusage and dupin</li><li>GitHub / X: @tanahiro2010</li></ul></div><div><p><img src="img/tanahiro_hono.jpg" alt="tanahiro2010"></p></div></div></section>
+<section class="slide"><h2>今日話すこと</h2><ul><li>Dupinというランチャーの紹介</li><li>実際にできること</li><li>なぜ今Dupinなのか</li></ul></section>
+<section class="slide center"><p>皆さん、ランチャー使ってる？</p></section>
+<section class="slide"><h2>ランチャーよりPRレビューしてる</h2><ul><li>最近はランチャーを使う時間よりランチャーのPRをレビューする時間の方が長い</li><li>どうしてこうなったのか</li><li>そのランチャーがDupin</li></ul></section>
+<section class="slide"><h2>Dupinとは</h2><div class="cols"><div><ul><li>Rustで書かれたオープンソースのmacOS向けランチャー</li><li>ライセンスはGPL-3.0-or-later</li><li>キーボードから呼び出して文字を入力して目的のものにアクセスする</li></ul></div><div><p><img src="img/dupin.png" alt="Dupin"></p></div></div></section>
+<section class="slide"><h2>そもそもランチャーに何を求めてる？</h2><ul><li>アプリを素早く起動したい</li><li>マウスに触れる回数を減らしたい</li><li>日常の操作を効率化したい</li></ul></section>
+<section class="slide"><h2>共通するのは距離を短くしたいこと</h2><ul><li>ブラウザを開きたい、翻訳したい、QRコードを作りたい</li><li>そのために別のアプリを探して起動して機能にアクセスする</li><li>毎日何十回、何百回と繰り返すと話が変わる</li></ul></section>
+<section class="slide"><h2>ランチャーは小さな摩擦を取り除く道具</h2><ul><li>ランチャー自体が操作の負担になってはいけない</li><li>Dupinはこの考え方を大切にしている</li><li>だからシンプル</li></ul></section>
+<section class="slide center" style="--slide-size:1.5;background:#0d76bc;"><p>魅力</p></section>
+<section class="slide"><h2>Dupinの魅力</h2><ul><li>速い</li><li>ランチャーであることを忘れていない</li><li>Extensionによる拡張性</li><li>OSSである</li></ul></section>
+<section class="slide"><h2>1. 速い</h2><ul><li>アプリ検索はキー入力から結果表示まで p95で3ms未満</li><li>パネルはホットキーを押す前に描画済み</li><li>「Rustだから速い」ではなく、計測して維持している</li></ul></section>
+<section class="slide"><h2>計測を続けている</h2><ul><li>CI上でPull Requestごとにmainと比較</li><li>拡張機能もネイティブと同等以上に保つチェックがある</li><li>性能を測って維持しようとしている</li></ul></section>
+<section class="slide"><h2>2. ランチャーであることを忘れていない</h2><ul><li>機能を足したくなる気持ちはわかる</li><li>でも機能が増えることと使いやすくなることは同義じゃない</li><li>Dupinはランチャーをデスクトップへの入口として捉えている</li></ul></section>
+<section class="slide"><h2>必要なものに、必要なときに</h2><ul><li>公式ドキュメントのPhilosophyに書かれている</li><li>“A launcher should be the doorway to your desktop, not a replacement for it.”</li><li>呼んで操作して消える</li></ul></section>
+<section class="slide"><h2>3. Extensionによる拡張性</h2><ul><li>Extensionでランチャーに機能を追加できる</li><li>TypeScriptで書ける</li><li>普段Webを書いている人なら馴染みのある言語</li></ul></section>
+<section class="slide"><h2>Extensionは権限の中で動く</h2><ul><li>既定ではホストの機能に一切アクセスできない</li><li><code>package.json</code> で宣言してユーザーが許可した範囲だけ使える</li><li>サンドボックス化されている</li></ul></section>
+<section class="slide"><h2>4. OSSである</h2><ul><li>ソースコードを読める、Issueを立てられる、PRを出せる</li><li>不満があったときのもう一つの選択肢</li><li>自分で直す</li></ul></section>
+<section class="slide center" style="--slide-size:1.5;background:#ff6a00;"><p>できること</p></section>
+<section class="slide"><h2>実際にできること</h2><ul><li>アプリケーションの起動</li><li>ファイル名検索とファイル内容検索</li><li>QRコード生成、翻訳</li><li>自分専用のExtension</li></ul></section>
+<section class="slide"><h2>アプリケーションの起動</h2><div class="cols"><div><ul><li>呼び出してアプリ名を入力するだけ</li><li>Dockから探す必要も、Launchpadを開く必要もない</li><li>キーボードから操作を完結できる</li></ul></div><div><p><img src="img/app-search.webp" alt="検索の様子"></p></div></div></section>
+<section class="slide"><h2>ファイル名検索とファイル内容検索</h2><ul><li>空の入力欄でSpace <span class="arrow">→</span> ファイル名検索</li><li><code>in</code> + Space <span class="arrow">→</span> ファイル内容検索</li><li><code>kind:pdf</code> や <code>modified:7d</code> で絞り込める</li></ul></section>
+<section class="slide"><h2>QRコードの生成</h2><ul><li>URLをスマホに送りたいとき</li><li>メッセージを送ったりQR生成サイトを開いたりしなくて済む</li><li>ランチャーから生成できれば操作が一つ減る</li></ul><p><img src="img/qr-plugin.png" alt="QRコード生成の様子"></p></section>
+<section class="slide"><h2>翻訳</h2><ul><li>英語のIssueやPRを読んでいて翻訳したい文章に出会う</li><li>ブラウザを開かずにランチャーから翻訳</li><li>これもExtension</li></ul><p><img src="img/translation-plugin.png" alt="翻訳の様子"></p></section>
+<section class="slide"><h2>自分専用の機能</h2><ul><li>Extensionは既存の機能を使うだけじゃない</li><li>自分が欲しい機能を自分で作れる</li><li>GitHubのIssue検索、社内ドキュメント検索、開発コマンドの呼び出し…</li></ul></section>
+<section class="slide center" style="--slide-size:1.5;background:#0d76bc;"><p>技術</p></section>
+<section class="slide"><h2>技術的にも面白い</h2><ul><li>検索はソースごとに専用スレッド <span class="arrow">→</span> 最新のリクエストが優先</li><li>古いクエリの結果が後から届いても捨てられる</li><li>状態管理は「セッション」にキー操作を渡す設計</li></ul></section>
+<section class="slide"><h2>Raycastではダメなのか？</h2><ul><li>Raycastは素晴らしいし成熟したエコシステムがある</li><li>Dupinがすべてを代替できるとは主張しない</li><li>ランチャーの選択肢が増えることに価値がある</li></ul></section>
+<section class="slide"><h2>完成していないという魅力</h2><ul><li>リポジトリ公開は2026年11月21日 <span class="arrow">→</span> 今はNightly版だけ</li><li>v0.1.0に向けて準備中</li><li>変化を身近に感じられるのはOSSの面白いところ</li></ul></section>
+<section class="slide"><h2>Dupinをインストールしよう</h2><pre data-lang="sh"><code>brew install <span class="hl-t">--cask</span> dupinapp/tap/dupin@nightly
+nix profile install github:dupinapp/dupin</code></pre><ul><li>Apple siliconのMac、macOS 14以降</li><li>⌘SpaceはSpotlightと競合するので先に解除</li></ul></section>
+<section class="slide"><h2>コントリビューター募集中</h2><div class="cols center"><div><ul><li>Rustが好き、TypeScriptが好き、macOS開発に興味がある</li><li>コードを書くことだけがコントリビューションじゃない</li><li>まずは使ってみてIssueを立てるだけでもありがたい</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="37" height="37" viewBox="0 0 37 37" shape-rendering="crispEdges"><rect width="37" height="37" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM14 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM21 5h1v1h-1zM23 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM13 6h1v1h-1zM15 6h1v1h-1zM19 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM29 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM21 8h1v1h-1zM22 8h1v1h-1zM23 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM29 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM19 11h1v1h-1zM21 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM20 12h1v1h-1zM21 12h1v1h-1zM28 12h1v1h-1zM31 12h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM9 13h1v1h-1zM11 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM19 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM24 13h1v1h-1zM26 13h1v1h-1zM29 13h1v1h-1zM32 13h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM10 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM25 14h1v1h-1zM26 14h1v1h-1zM28 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM32 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM18 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM31 15h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM15 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM24 16h1v1h-1zM25 16h1v1h-1zM26 16h1v1h-1zM29 16h1v1h-1zM31 16h1v1h-1zM32 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM19 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM24 17h1v1h-1zM25 17h1v1h-1zM26 17h1v1h-1zM29 17h1v1h-1zM32 17h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM17 18h1v1h-1zM20 18h1v1h-1zM22 18h1v1h-1zM26 18h1v1h-1zM28 18h1v1h-1zM29 18h1v1h-1zM31 18h1v1h-1zM32 18h1v1h-1zM5 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM12 19h1v1h-1zM13 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM21 19h1v1h-1zM24 19h1v1h-1zM25 19h1v1h-1zM26 19h1v1h-1zM29 19h1v1h-1zM31 19h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM15 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM27 20h1v1h-1zM29 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM6 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM20 21h1v1h-1zM21 21h1v1h-1zM22 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM4 22h1v1h-1zM8 22h1v1h-1zM10 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM18 22h1v1h-1zM22 22h1v1h-1zM25 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM31 22h1v1h-1zM32 22h1v1h-1zM5 23h1v1h-1zM8 23h1v1h-1zM9 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM17 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM21 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM26 23h1v1h-1zM27 23h1v1h-1zM28 23h1v1h-1zM29 23h1v1h-1zM31 23h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM13 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM18 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM30 25h1v1h-1zM31 25h1v1h-1zM32 25h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM17 26h1v1h-1zM20 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM31 26h1v1h-1zM32 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM13 27h1v1h-1zM14 27h1v1h-1zM19 27h1v1h-1zM21 27h1v1h-1zM22 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM13 28h1v1h-1zM15 28h1v1h-1zM21 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM32 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM7 29h1v1h-1zM8 29h1v1h-1zM10 29h1v1h-1zM14 29h1v1h-1zM16 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM24 29h1v1h-1zM27 29h1v1h-1zM28 29h1v1h-1zM30 29h1v1h-1zM31 29h1v1h-1zM32 29h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM13 30h1v1h-1zM14 30h1v1h-1zM15 30h1v1h-1zM16 30h1v1h-1zM18 30h1v1h-1zM23 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM29 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM15 31h1v1h-1zM17 31h1v1h-1zM18 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM21 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM25 31h1v1h-1zM28 31h1v1h-1zM31 31h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM15 32h1v1h-1zM16 32h1v1h-1zM18 32h1v1h-1zM21 32h1v1h-1zM23 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM27 32h1v1h-1zM28 32h1v1h-1zM31 32h1v1h-1zM32 32h1v1h-1z" fill="#000"/></svg><figcaption>https://github.com/dupinapp/dupin</figcaption></figure></div></div></section>
+<section class="slide"><h2>まとめ</h2><ul><li>Dupinというランチャーの紹介</li><li>実際にできること</li><li>なぜ今Dupinなのか<ul><li>速い、ランチャーらしい、拡張できる、OSS</li></ul></li></ul></section>
+<section class="slide"><h2>そろそろDupinを使おう。</h2><div class="cols center"><div><ul><li>公式サイト <span class="arrow">→</span> https://dupin.app/</li><li>GitHub <span class="arrow">→</span> https://github.com/dupinapp/dupin</li><li>気に入ったらGitHub Starも</li></ul></div><div><figure class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="33" height="33" viewBox="0 0 33 33" shape-rendering="crispEdges"><rect width="33" height="33" fill="#fff"/><path d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM14 4h1v1h-1zM17 4h1v1h-1zM22 4h1v1h-1zM23 4h1v1h-1zM24 4h1v1h-1zM25 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM13 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM28 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM25 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM22 9h1v1h-1zM28 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM23 10h1v1h-1zM24 10h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM19 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM19 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM11 13h1v1h-1zM20 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM27 13h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM25 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM18 15h1v1h-1zM19 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM28 15h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM14 16h1v1h-1zM15 16h1v1h-1zM19 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM27 16h1v1h-1zM28 16h1v1h-1zM4 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM11 17h1v1h-1zM16 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM23 17h1v1h-1zM25 17h1v1h-1zM27 17h1v1h-1zM4 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM22 18h1v1h-1zM23 18h1v1h-1zM24 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM4 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM20 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM28 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM14 20h1v1h-1zM16 20h1v1h-1zM18 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM22 20h1v1h-1zM23 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM14 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM4 22h1v1h-1zM5 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM26 22h1v1h-1zM27 22h1v1h-1zM28 22h1v1h-1zM4 23h1v1h-1zM10 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM14 23h1v1h-1zM15 23h1v1h-1zM18 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM25 23h1v1h-1zM4 24h1v1h-1zM6 24h1v1h-1zM7 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM19 24h1v1h-1zM20 24h1v1h-1zM21 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM26 24h1v1h-1zM28 24h1v1h-1zM4 25h1v1h-1zM6 25h1v1h-1zM7 25h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM17 25h1v1h-1zM18 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM26 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM12 26h1v1h-1zM13 26h1v1h-1zM17 26h1v1h-1zM18 26h1v1h-1zM20 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM25 27h1v1h-1zM28 27h1v1h-1zM4 28h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM7 28h1v1h-1zM8 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM16 28h1v1h-1zM18 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1z" fill="#000"/></svg><figcaption>https://dupin.app/</figcaption></figure></div></div></section>
+</div>
+<div id="overview"></div>
+<div id="presenter"></div>
+<div id="progress"></div>
+<div id="timer"></div>
+<div id="counter"></div>
+<div id="hint">← → 移動 ・ f フルスクリーン ・ o 一覧 ・ p 発表者</div>
+<script id="notes" type="application/json">["\u003cp>はい、ということで。\u003cbr>本日は「そろそろDupinを使おう。」というテーマでお話しします。\u003cbr>よろしくお願いします。\u003c/p>\u003cblockquote>\u003cp>▶ タイトルは読まずに、そのまま次へ。\u003c/p>\u003c/blockquote>\u003cblockquote>\u003cp>▶ 全 33 枚・想定 5 分。巻くなら ①技術的にも面白いDupin \u003cspan class=\"arrow\">→\u003c/span> ②Raycastではダメなのか？ \u003cspan class=\"arrow\">→\u003c/span> ③完成していないという魅力 の順で落とす。\u003c/p>\u003c/blockquote>","\u003cp>まず最初に自己紹介です。\u003cbr>田中博悠です。\u003cbr>普段はtanahiro2010という名前で活動していて、ccusageやdupinといったOSSのメンテナをしています。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>15 秒で切る。\u003c/strong> 今日はDupinのメンテナーの一人として話す、とだけ添える。\u003c/p>\u003c/blockquote>","\u003cp>今日は、DupinというmacOS向けのランチャーを紹介します。\u003cbr>実際にどんなことができるのかを軽く見てもらって、最後になぜ今Dupinを使うのかという話をします。\u003c/p>\u003cblockquote>\u003cp>▶ ここは流す。最後のまとめで回収する。\u003c/p>\u003c/blockquote>","\u003cp>皆さん、ランチャー使ってる？\u003c/p>\u003cblockquote>\u003cp>▶ 少し間を取って客席を見回す。\u003c/p>\u003c/blockquote>","\u003cp>私は使っています。\u003cbr>というより、最近はランチャーを使っている時間よりも、ランチャーのPull Requestをレビューしている時間の方が長い気がします。\u003cbr>どうしてこうなったんでしょうか。\u003c/p>\u003cblockquote>\u003cp>▶ 少し笑いを取る。\u003cstrong>10 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>Dupinは、Rustを中心に開発されている、オープンソースのmacOS向けランチャーアプリケーションです。\u003cbr>GPL-3.0-or-laterのもとで公開されていて、誰でもソースコードを読んだり、開発に参加したりできます。\u003cbr>見た目はAlfredなどのランチャーを使ったことがある方であれば、馴染みやすいものになっていると思います。\u003c/p>\u003cblockquote>\u003cp>▶ スクリーンショットを指して、検索欄を入力する様子を見せる。\u003c/p>\u003c/blockquote>","\u003cp>少し話が逸れますが、皆さんはランチャーに何を求めているでしょうか。\u003cbr>アプリを素早く起動したい、マウスに触れる回数を減らしたい、日常的な操作を効率化したい。\u003cbr>人によって違うと思います。\u003c/p>\u003cblockquote>\u003cp>▶ 3 つ読み上げて、一拍置く。\u003c/p>\u003c/blockquote>","\u003cp>でも、これらに共通するのは、何かをしたいと思ってから、実際にそれを行うまでの距離を短くしたいんだと思います。\u003cbr>ブラウザを開きたい、翻訳したい、QRコードを生成したい。\u003cbr>本来やりたいことはそれだけなのに、そのために別のアプリケーションを探し、起動し、目的の機能にアクセスする必要があります。\u003cbr>一つ一つは大した時間ではありません。\u003cbr>でも、毎日何十回、何百回と繰り返すのであれば、話は変わってきます。\u003c/p>\u003cblockquote>\u003cp>▶ 後半は少し早口で。\u003cstrong>30 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ランチャーは、そういった小さな摩擦を取り除くためのソフトウェアです。\u003cbr>だからこそ、ランチャーそのものが操作の負担になってはいけないと思っています。\u003cbr>Dupinはこの考え方を大切にしていて、だからこそシンプルなんですね。\u003c/p>\u003cblockquote>\u003cp>▶ ここでDupinの魅力の話に切り替える。\u003c/p>\u003c/blockquote>","\u003cp>ここからは、Dupinの魅力を紹介します。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>5 秒。\u003c/strong> すぐ次へ。\u003c/p>\u003c/blockquote>","\u003cp>ここからはDupinの魅力を4つ紹介します。\u003cbr>速いこと、ランチャーであることを忘れていないこと、Extensionによる拡張性、そしてOSSであることです。\u003c/p>\u003cblockquote>\u003cp>▶ 4 つ指折り数える。\u003cstrong>10 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ランチャーにおいて、速度は重要です。\u003cbr>どれだけ多くの機能を搭載していたとしても、呼び出すたびに待たされるのであれば、次第に使わなくなってしまうでしょう。\u003cbr>READMEには、アプリケーション検索でキーを入力してから検索結果が表示されるまでが、p95で3ms未満だと書かれています。\u003cbr>しかも、パネルはホットキーを押す前に描画済みです。\u003cbr>単に「Rustで書かれているから速い」という話ではありません。\u003cbr>Rustを採用することと、実際に高速なソフトウェアを実現することは別の話です。\u003c/p>\u003cblockquote>\u003cp>▶ 「3ms」はゆっくり。\u003cstrong>20 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>この性能はCI上で継続的に計測されています。\u003cbr>Pull Requestごとにmainの結果と比較されて、拡張機能もネイティブの実装と同等以上に保つようチェックされています。\u003cbr>重要なのは、性能を測定し、それを継続的に維持しようとしていることです。\u003cbr>ランチャーという、ユーザーが日常的に何度も呼び出すソフトウェアにおいて、この姿勢には大きな意味があると思います。\u003c/p>\u003cblockquote>\u003cp>▶ ここが1つ目の魅力の核。\u003c/p>\u003c/blockquote>","\u003cp>ソフトウェアを開発していると、ついつい機能を追加したくなります。\u003cbr>これもできたら便利だな、あれもできたら面白いな、せっかくだしこれも統合してしまおう。\u003cbr>エンジニアであれば、一度くらいは経験したことがあるはずです。私もあります。\u003cbr>しかし、機能が増えることと、使いやすくなることは必ずしも同義ではありません。\u003cbr>Dupinでは、ランチャーをデスクトップへの入口として捉えています。\u003cbr>ランチャーは、ユーザーが何かをするための入口であって、必ずしもユーザーがすべての作業を行う場所である必要はありません。\u003c/p>\u003cblockquote>\u003cp>▶ 「入口」を強調。\u003c/p>\u003c/blockquote>","\u003cp>公式ドキュメントのPhilosophyには、ランチャーはデスクトップへの入口であるべきで、その代わりではないと書かれています。\u003cbr>LaunchBarやQuicksilver、Alfred、Spotlight、Raycastから形を受け継いだとも書かれています。\u003cbr>必要なものに、必要なときに、素早くアクセスできる。\u003cbr>この考え方が、Dupinの設計思想の根幹にあります。\u003c/p>\u003cblockquote>\u003cp>▶ 英文は読まなくてよい。日本語の意味だけ伝える。\u003c/p>\u003c/blockquote>","\u003cp>もちろん、シンプルであることは、機能が少なくなければならないという意味ではありません。\u003cbr>DupinにはExtensionという仕組みがあります。\u003cbr>Extensionを利用することで、ランチャーに新しい機能を追加できます。\u003cbr>そして、DupinのExtensionはTypeScriptで開発することができます。\u003cbr>TypeScriptです。\u003cbr>普段Webアプリケーションを開発している方であれば、馴染みのある言語で、自分が毎日使うランチャーを拡張することができます。\u003c/p>\u003cblockquote>\u003cp>▶ 「TypeScriptです」のあとに一拍。\u003c/p>\u003c/blockquote>","\u003cp>また、Extensionは付与された権限のもとでサンドボックス化される仕組みを持っています。\u003cbr>Extensionは既定ではホストの機能に一切アクセスできません。\u003cbr>使いたい機能をpackage.jsonに宣言して、ユーザーが許可した範囲だけが使えるようになります。\u003cbr>拡張性を確保しながら、実行時の権限についても考慮されているわけです。\u003cbr>個人的には、Dupinの中でも特に面白い部分です。\u003c/p>\u003cblockquote>\u003cp>▶ ここは技術者向けに少し丁寧に。\u003c/p>\u003c/blockquote>","\u003cp>そして、私がDupinを紹介したい大きな理由がこれです。\u003cbr>DupinはOSSです。\u003cbr>ソースコードを読むことができます。Issueを立てることができます。Pull Requestを出すことができます。仕様について議論することができます。\u003cbr>当たり前のことに見えるでしょう。\u003cbr>しかし、自分が毎日使うソフトウェアに対して、これらができるというのは、面白いことだと思いませんか？\u003cbr>ソフトウェアを使っていて、不満を感じることがあります。\u003cbr>普通であれば、設定を変更するか、別のソフトウェアに乗り換えるか、開発元に要望を送ることになるでしょう。\u003cbr>しかし、OSSにはもう一つの選択肢があります。\u003cbr>自分で直す。\u003c/p>\u003cblockquote>\u003cp>▶ 「自分で直す」は強めに。\u003cstrong>ここが一番言いたいこと。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ここからは、実際にDupinでできることを見ていきます。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>5 秒。\u003c/strong> デモパートの始まり。\u003c/p>\u003c/blockquote>","\u003cp>ここからは、Dupinで実際にできることを紹介していきます。\u003c/p>\u003cblockquote>\u003cp>▶ 4 つを順番に。次のスライドから実物を見せる。\u003c/p>\u003c/blockquote>","\u003cp>まずはランチャーとしての基本的な機能です。\u003cbr>Dupinを呼び出し、アプリケーション名を入力することで、目的のアプリケーションにアクセスできます。\u003cbr>Dockからアプリケーションを探す必要も、Launchpadを開く必要もありません。\u003cbr>キーボードから操作を完結させることができます。\u003c/p>\u003cblockquote>\u003cp>▶ 画像を指す。\u003cstrong>10 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ランチャーの役割はアプリケーションの起動だけではありません。\u003cbr>Dupinでは、ファイル名はもちろん、ファイルの中身まで検索できます。\u003cbr>空の入力欄でSpaceを押すとファイル名検索に切り替わります。\u003cbr>さらにinとSpaceを入力すると、ファイルの内容を検索するモードになります。\u003cbr>kind:pdfやmodified:7d、in:~/Documentsといった条件を組み合わせて絞り込むこともできます。\u003cbr>対象はSpotlightが索引づけた範囲です。\u003cbr>フォルダにカーソルを合わせてTabを押せば、そのフォルダの中身をパネル上で閲覧できます。\u003c/p>\u003cblockquote>\u003cp>▶ コードっぽい部分は口頭で補う。\u003cstrong>25 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>URLをスマートフォンに送りたいとき、皆さんはどうしていますか？\u003cbr>自分自身にメッセージを送ったり、ブラウザの機能を利用したり、QRコード生成サイトを開いたりする方もいるでしょう。\u003cbr>こういった小さな操作こそ、Extensionとの相性が良いものです。\u003cbr>わざわざ専用のWebサイトを開かずとも、ランチャーからQRコードを生成できれば、それだけで操作が一つ減ります。\u003c/p>\u003cblockquote>\u003cp>▶ 画像のQRコードを指す。\u003c/p>\u003c/blockquote>","\u003cp>英語のIssueやPull Requestを読んでいると、翻訳したい文章に出会うことがあります。\u003cbr>そのたびにブラウザを開いて翻訳サービスにアクセスするのではなく、ランチャーから翻訳できれば便利です。\u003c/p>\u003cblockquote>\u003cp>▶ 画像を指して終わる。\u003cstrong>10 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ここまで紹介してきましたが、Extensionの魅力は、既に存在する機能を利用できることだけではありません。\u003cbr>自分が欲しい機能を、自分で作ることができるという点にあります。\u003cbr>GitHubのIssueを検索する、社内ドキュメントを検索する、よく使う開発用コマンドを呼び出す、といったことも考えられます。\u003cbr>世界中の誰かにとって便利なExtensionを作る必要はありません。\u003cbr>自分一人にとって便利なExtensionでも良いのです。\u003c/p>\u003cblockquote>\u003cp>▶ 「自分一人にとって便利でもいい」を強調。\u003c/p>\u003c/blockquote>","\u003cp>ここからは、少し技術的な話をします。\u003c/p>\u003cblockquote>\u003cp>▶ \u003cstrong>5 秒。\u003c/strong> 飛ばしてもOK。\u003c/p>\u003c/blockquote>","\u003cp>Qiitaなので、少し技術的な話もしましょう。\u003cbr>Dupinのリポジトリを眺めていると、ランチャーという一見シンプルなソフトウェアにも、技術的な課題が詰まっていることがわかります。\u003cbr>たとえば検索は、ソースごとに専用のスレッドで動き、常に最新のリクエストが優先されます。\u003cbr>古いクエリの結果が後から届いても、それは捨てられます。\u003cbr>画面の状態管理も、キー操作を「セッション」に渡して、検索の開始やキャンセル、アクションの実行といった結果を受け取る形で設計されています。\u003cbr>こういった細かい部分の積み重ねが、ランチャーの使い心地を作っているのだと思います。\u003c/p>\u003cblockquote>\u003cp>▶ 話すと長いので、\u003cstrong>20 秒で切る。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>ここまで読んだ方の中には、こう思った方もいるでしょう。「Raycastで良くない？」\u003cbr>もちろん、良いと思います。\u003cbr>Raycastは素晴らしいソフトウェアですし、既に成熟したエコシステムを持っています。\u003cbr>現時点でDupinがRaycastのすべての機能を代替できる、と主張するつもりもありません。\u003cbr>そもそも、既存のソフトウェアを否定することでしか魅力を説明できないのであれば、それはあまり健全なプロダクト紹介ではないと思っています。\u003cbr>DupinにはDupinの設計思想があり、RaycastにはRaycastの設計思想があります。\u003cbr>その上で、私はランチャーの選択肢としてDupinが存在することに価値があると考えています。\u003cbr>特に、OSSであることや、自分自身が開発に参加できることに魅力を感じる方にとっては、Dupinは面白い選択肢になると思います。\u003c/p>\u003cblockquote>\u003cp>▶ 受け止めるトーンで。\u003cstrong>25 秒。\u003c/strong>\u003c/p>\u003c/blockquote>","\u003cp>Dupinは、まだ発展途上のソフトウェアです。\u003cbr>リポジトリが公開されたのは2026年11月21日で、今はNightly版だけが配られています。\u003cbr>最初のv0.1.0リリースに向けて準備しているところです。\u003cbr>改善するべき点もありますし、今後追加される機能もあるでしょう。\u003cbr>しかし、私はそれを必ずしも欠点だけだとは考えていません。\u003cbr>昨日まで存在しなかった機能が追加される。自分が報告した不具合が修正される。自分が書いたコードが、誰かの日常的な操作を少し便利にする。\u003cbr>こういった変化を身近に感じられるのは、OSSの面白いところです。\u003c/p>\u003cblockquote>\u003cp>▶ ここは柔らかく。\u003c/p>\u003c/blockquote>","\u003cp>さて、ここまで長々と書いてきましたが、実際に使っていただくのが一番早いと思います。\u003cbr>Homebrewを利用している方は、このコマンドでNightly版をインストールできます。\u003cbr>Nixを利用している方は、下のコマンドでもインストールできます。\u003cbr>動作環境はApple siliconのMacとmacOS 14以降です。\u003cbr>デフォルトの呼び出しキーを利用する場合は、macOS側のSpotlightのショートカットとの競合を解消しておく必要があります。\u003cbr>詳しくは公式ドキュメントをご確認ください。\u003cbr>もちろん、Nightly版である以上、予期しない不具合が発生する可能性もあります。\u003cbr>何か問題があれば、ぜひIssueとして報告していただけると嬉しいです。\u003c/p>\u003cblockquote>\u003cp>▶ コマンドは読み上げない。画面を見せるだけ。\u003c/p>\u003c/blockquote>","\u003cp>Dupinに興味を持った方。Rustが好きな方。TypeScriptが好きな方。macOS向けのソフトウェア開発に興味がある方。\u003cbr>ぜひ、一緒にDupinを開発しませんか？\u003cbr>もちろん、コントリビューションはコードを書くことだけではありません。\u003cbr>不具合を報告する、新しい機能を提案する、ドキュメントを改善する、Extensionを開発する、UIやUXについて意見を出す、Pull Requestをレビューする、Dupinを誰かに紹介する。\u003cbr>これらも立派なコントリビューションです。\u003cbr>まずは使ってみて、何か気になることがあればIssueを立てる。それだけでも、プロジェクトにとってありがたいことです。\u003cbr>最近はIssueへの対応やPull Requestの最初のレビューを私が担当することが多いので、IssueやPull Requestを立てていただければ私が顔を出すかもしれません。\u003c/p>\u003cblockquote>\u003cp>▶ 最後の一文は笑顔で。QR は GitHub のリポジトリ。\u003c/p>\u003c/blockquote>","\u003cp>まとめです。\u003cbr>Dupinというランチャーを紹介しました。\u003cbr>実際にできることとして、アプリ起動、ファイル検索、QRコード生成、翻訳、自分専用のExtensionを見てもらいました。\u003cbr>なぜ今Dupinなのかというと、速くて、ランチャーらしくて、拡張できて、OSSだからです。\u003cbr>毎日使うソフトウェアくらい、自分たちで育ててもいいじゃないですか。\u003c/p>\u003cblockquote>\u003cp>▶ アジェンダを回収する。新しいことは言わない。\u003c/p>\u003c/blockquote>","\u003cp>ということで。\u003cbr>そろそろDupinを使おう。\u003cbr>気に入っていただけたら、ぜひGitHub Starもお願いします！\u003c/p>\u003cblockquote>\u003cp>▶ 最後の一言は間を取って。QR を指して数秒待つ。\u003cstrong>終わり。\u003c/strong>\u003c/p>\u003c/blockquote>"]</script>
+<script>"use strict";
+// スライドのナビゲーション。ippon が HTML に埋め込む。
+//   → / Space / PageDown / クリック右側     次へ
+//   ← / PageUp / クリック左側              前へ
+//   Home / End                              最初 / 最後
+//   f                                       フルスクリーン
+//   o / Esc                                 一覧
+//   p                                       発表者ビュー（別ウィンドウ）
+(() => {
+    const slides = Array.from(document.querySelectorAll('#deck .slide'));
+    if (!slides.length)
+        return;
+    // ippon serve のときだけ注入される設定（スマホリモコン用）。無ければ従来どおり何もしない
+    const serveCfg = window.__ippon;
+    const $ = (id) => document.getElementById(id);
+    const div = (className) => {
+        const el = document.createElement('div');
+        el.className = className;
+        return el;
+    };
+    function fmt(ms) {
+        const total = Math.floor(ms / 1000);
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+    // ---------- Spotlight / Zoom（画像・コードをクリックで拡大） ----------
+    let zoomEl = null;
+    function closeZoom() {
+        if (zoomEl) {
+            zoomEl.remove();
+            zoomEl = null;
+        }
+    }
+    function openZoom(content) {
+        closeZoom();
+        const ov = div('zoom');
+        ov.appendChild(content);
+        ov.addEventListener('click', () => closeZoom()); // 背景クリックで閉じる
+        document.body.appendChild(ov);
+        zoomEl = ov;
+    }
+    function openImageZoom(img) {
+        const big = document.createElement('img');
+        big.src = img.currentSrc || img.src;
+        big.alt = img.alt;
+        openZoom(big);
+    }
+    function openCodeZoom(pre) {
+        const box = pre.cloneNode(true);
+        box.querySelector('.copy-btn')?.remove();
+        box.classList.add('zoom-code');
+        const code = box.querySelector('code');
+        if (code) {
+            // 行ごとに分けてクリックでスポットライトできるようにする
+            // （ハイライトのトークンは行をまたがないので innerHTML を改行で割れる）
+            const lines = code.innerHTML.split('\n');
+            code.textContent = '';
+            for (const ln of lines) {
+                const line = div('zc-line');
+                line.innerHTML = ln.length ? ln : '&#8203;';
+                line.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    line.classList.toggle('spot');
+                    box.classList.toggle('dimmed', !!box.querySelector('.zc-line.spot'));
+                });
+                code.appendChild(line);
+            }
+        }
+        // コード内のクリックは閉じない（行スポットライトを操作するため）
+        box.addEventListener('click', (e) => e.stopPropagation());
+        openZoom(box);
+    }
+    // 別ウィンドウで開いたときは発表者ビューとして動く（本番のナビは動かさない）
+    if (window.name === 'ippon-presenter') {
+        presenterMode();
+        return;
+    }
+    let idx = 0;
+    const progress = $('progress');
+    const counter = $('counter');
+    const timerEl = $('timer');
+    const clamp = (n) => Math.max(0, Math.min(slides.length - 1, n));
+    // ---------- タイマー（表紙から進んだら開始、表紙に戻ったらリセット） ----------
+    let startedAt = null;
+    let ticking;
+    function syncTimer() {
+        if (idx === 0) {
+            startedAt = null;
+            clearInterval(ticking);
+            ticking = undefined;
+            timerEl.textContent = '';
+            return;
+        }
+        const t0 = (startedAt ?? (startedAt = Date.now()));
+        ticking ?? (ticking = window.setInterval(() => {
+            timerEl.textContent = fmt(Date.now() - t0);
+        }, 500));
+        timerEl.textContent = fmt(Date.now() - t0);
+    }
+    // ---------- 描画 ----------
+    function render() {
+        slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        slides[idx].scrollTop = 0;
+        counter.textContent = idx + 1 + ' / ' + slides.length;
+        progress.style.width = ((idx + 1) / slides.length) * 100 + '%';
+        syncTimer();
+        broadcast();
+        netPublish();
+    }
+    function go(n) {
+        n = clamp(n);
+        if (n === idx)
+            return;
+        idx = n;
+        render();
+        history.replaceState(null, '', '#' + (idx + 1));
+    }
+    window.addEventListener('hashchange', () => {
+        const n = parseInt(location.hash.slice(1), 10);
+        if (n)
+            go(n - 1);
+    });
+    // ---------- 発表者ビュー（別ウィンドウ）との同期 ----------
+    let presenterWin = null;
+    function openPresenter() {
+        if (presenterWin && !presenterWin.closed) {
+            presenterWin.focus();
+            return;
+        }
+        presenterWin = window.open(location.href, 'ippon-presenter', 'width=1024,height=700');
+    }
+    function broadcast() {
+        if (presenterWin && !presenterWin.closed)
+            presenterWin.postMessage({ ippon: 'state', idx, total: slides.length, startedAt }, '*');
+    }
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (!m || typeof m !== 'object')
+            return;
+        if (m.ippon === 'hello')
+            broadcast();
+        else if (m.ippon === 'go' && typeof m.n === 'number')
+            go(m.n);
+    });
+    // ---------- serve（スマホリモコン：SSE で受信、/cmd へ state 送信） ----------
+    function netPublish() {
+        if (!serveCfg)
+            return;
+        const running = startedAt != null;
+        fetch('/cmd?t=' + encodeURIComponent(serveCfg.token), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                type: 'state',
+                idx,
+                total: slides.length,
+                elapsed: running ? Date.now() - startedAt : 0,
+                running,
+            }),
+        }).catch(() => { });
+    }
+    function resetTimer() {
+        startedAt = idx === 0 ? null : Date.now();
+        syncTimer();
+        netPublish();
+    }
+    function initServe() {
+        if (!serveCfg)
+            return;
+        const es = new EventSource('/events?t=' + encodeURIComponent(serveCfg.token));
+        es.onmessage = (e) => {
+            let m;
+            try {
+                m = JSON.parse(e.data);
+            }
+            catch {
+                return;
+            }
+            if (m.type === 'go' && typeof m.n === 'number')
+                go(m.n);
+            else if (m.type === 'timer' && m.action === 'reset')
+                resetTimer();
+        };
+    }
+    // QR を全画面で出す（r キー）。スマホのカメラで読めばリモコンになる
+    let qrOverlay = null;
+    function toggleQr() {
+        if (!serveCfg)
+            return;
+        if (qrOverlay) {
+            qrOverlay.remove();
+            qrOverlay = null;
+            return;
+        }
+        const ov = div('');
+        ov.style.cssText =
+            'position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.88);cursor:pointer';
+        const box = div('');
+        box.style.cssText = 'background:#fff;padding:16px;border-radius:12px;width:min(60vmin,360px)';
+        box.innerHTML = serveCfg.qr;
+        const svg = box.querySelector('svg');
+        if (svg)
+            svg.setAttribute('style', 'width:100%;height:auto;display:block');
+        const url = div('');
+        url.style.cssText =
+            'color:#fff;font-family:system-ui,sans-serif;font-size:1rem;word-break:break-all;max-width:80vw;text-align:center';
+        url.textContent = serveCfg.remoteUrl;
+        const hint = div('');
+        hint.style.cssText = 'color:#aaa;font-family:system-ui,sans-serif;font-size:.85rem';
+        hint.textContent = 'スマホのカメラで読み取るとリモコンになります（同じ Wi-Fi に接続）';
+        ov.appendChild(box);
+        ov.appendChild(url);
+        ov.appendChild(hint);
+        ov.addEventListener('click', () => toggleQr());
+        document.body.appendChild(ov);
+        qrOverlay = ov;
+    }
+    const overview = $('overview');
+    let ovItems = null;
+    let ovOpen = false;
+    const THUMB = 240;
+    function buildOverview() {
+        return slides.map((s, i) => {
+            const item = div('ov-item');
+            const frame = div('ov-frame');
+            const scale = div('ov-scale');
+            const clone = s.cloneNode(true);
+            clone.classList.remove('active');
+            scale.appendChild(clone);
+            frame.appendChild(scale);
+            const num = div('ov-num');
+            num.textContent = String(i + 1);
+            item.appendChild(frame);
+            item.appendChild(num);
+            item.addEventListener('click', () => {
+                idx = i;
+                closeOverview();
+                render();
+                history.replaceState(null, '', '#' + (idx + 1));
+            });
+            overview.appendChild(item);
+            return { item, frame, scale };
+        });
+    }
+    function layoutOverview(items) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const k = THUMB / w;
+        for (const t of items) {
+            t.frame.style.width = THUMB + 'px';
+            t.frame.style.height = h * k + 'px';
+            t.scale.style.width = w + 'px';
+            t.scale.style.height = h + 'px';
+            t.scale.style.transform = 'scale(' + k + ')';
+        }
+    }
+    function openOverview() {
+        const items = (ovItems ?? (ovItems = buildOverview()));
+        layoutOverview(items);
+        items.forEach((t, i) => t.item.classList.toggle('current', i === idx));
+        ovOpen = true;
+        document.body.classList.add('overview');
+        items[idx].item.scrollIntoView({ block: 'center' });
+    }
+    function closeOverview() {
+        ovOpen = false;
+        document.body.classList.remove('overview');
+    }
+    window.addEventListener('resize', () => {
+        if (ovOpen && ovItems)
+            layoutOverview(ovItems);
+    });
+    // ---------- 入力 ----------
+    document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey)
+            return;
+        if (zoomEl) {
+            if (e.key === 'Escape')
+                closeZoom();
+            return;
+        }
+        if (ovOpen) {
+            if (e.key === 'Escape' || e.key === 'o')
+                closeOverview();
+            return;
+        }
+        if (qrOverlay) {
+            if (e.key === 'Escape' || e.key === 'r')
+                toggleQr();
+            return;
+        }
+        switch (e.key) {
+            case 'ArrowRight':
+            case 'PageDown':
+            case ' ':
+                e.preventDefault();
+                go(idx + 1);
+                break;
+            case 'ArrowLeft':
+            case 'PageUp':
+                e.preventDefault();
+                go(idx - 1);
+                break;
+            case 'Home':
+                go(0);
+                break;
+            case 'End':
+                go(slides.length - 1);
+                break;
+            case 'f':
+                if (document.fullscreenElement)
+                    document.exitFullscreen();
+                else
+                    document.documentElement.requestFullscreen();
+                break;
+            case 'o':
+                openOverview();
+                break;
+            case 'p':
+                openPresenter();
+                break;
+            case 'r':
+                toggleQr();
+                break;
+            case 'Escape':
+                if (!document.fullscreenElement)
+                    openOverview();
+                break;
+        }
+    });
+    // 画面の右 3 割で次へ、左 3 割で前へ（リンクと文字選択は邪魔しない）
+    const deck = $('deck');
+    deck.addEventListener('click', (e) => {
+        if (e.target instanceof Element && e.target.closest('a, button'))
+            return;
+        if (String(window.getSelection() || ''))
+            return;
+        const x = e.clientX / window.innerWidth;
+        if (x > 0.7)
+            go(idx + 1);
+        else if (x < 0.3)
+            go(idx - 1);
+    });
+    // 横スワイプ
+    let touch = null;
+    deck.addEventListener('touchstart', (e) => {
+        const t = e.touches[0];
+        touch = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    deck.addEventListener('touchend', (e) => {
+        const t = e.changedTouches[0];
+        if (!touch || !t)
+            return;
+        const dx = t.clientX - touch.x;
+        const dy = t.clientY - touch.y;
+        touch = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)
+            go(dx < 0 ? idx + 1 : idx - 1);
+    }, { passive: true });
+    // コードブロックの右上にコピーボタンを付ける
+    slides.forEach((s) => {
+        s.querySelectorAll('pre').forEach((pre) => {
+            const code = pre.querySelector('code') || pre;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'copy-btn';
+            btn.textContent = 'Copy';
+            btn.addEventListener('click', () => {
+                const text = code.innerText;
+                const done = () => {
+                    btn.textContent = 'Copied!';
+                    btn.classList.add('copied');
+                    window.setTimeout(() => {
+                        btn.textContent = 'Copy';
+                        btn.classList.remove('copied');
+                    }, 1200);
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(done, done);
+                }
+                else {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try {
+                        document.execCommand('copy');
+                    }
+                    catch { }
+                    document.body.removeChild(ta);
+                    done();
+                }
+            });
+            pre.appendChild(btn);
+            // クリックでコードを拡大（文字選択中とコピーボタンは邪魔しない）
+            pre.addEventListener('click', (e) => {
+                if (e.target instanceof Element && e.target.closest('.copy-btn'))
+                    return;
+                if (String(window.getSelection() || ''))
+                    return;
+                e.stopPropagation();
+                openCodeZoom(pre);
+            });
+        });
+        // 画像はクリックで拡大
+        s.querySelectorAll('img').forEach((img) => {
+            img.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openImageZoom(img);
+            });
+        });
+    });
+    // ::http:: の「再送信」ボタン：ブラウザからライブで叩く（CORS が通る相手のみ）。
+    // 失敗したらビルド時のスナップショットに戻す。
+    function escText(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function hlJson(src) {
+        const re = /"(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?/g;
+        let out = '';
+        let last = 0;
+        let m;
+        while ((m = re.exec(src))) {
+            out += escText(src.slice(last, m.index));
+            const tok = m[0];
+            last = m.index + tok.length;
+            // 文字列で直後が : ならキー（hl-t）、それ以外の文字列は hl-s、数値と true/false/null は hl-n
+            const cls = tok[0] === '"' ? (/^\s*:/.test(src.slice(last)) ? 'hl-t' : 'hl-s') : 'hl-n';
+            out += '<span class="' + cls + '">' + escText(tok) + '</span>';
+        }
+        return out + escText(src.slice(last));
+    }
+    function httpStatusClass(status) {
+        return 's-' + (status < 200 ? 1 : status < 300 ? 2 : status < 400 ? 3 : status < 500 ? 4 : 5) + 'xx';
+    }
+    function httpResultHtml(r, text, ms) {
+        let count = 0;
+        let rows = '';
+        r.headers.forEach((v, k) => {
+            count++;
+            rows += '<tr><td class="http-hk">' + escText(k) + '</td><td class="http-hv">' + escText(v) + '</td></tr>';
+        });
+        const ct = r.headers.get('content-type') || '';
+        let body;
+        if (/\bjson\b/i.test(ct) || /^\s*[[{]/.test(text)) {
+            try {
+                body = '<pre data-lang="json"><code>' + hlJson(JSON.stringify(JSON.parse(text), null, 2)) + '</code></pre>';
+            }
+            catch {
+                body = '<pre><code>' + escText(text) + '</code></pre>';
+            }
+        }
+        else {
+            body = '<pre><code>' + escText(text) + '</code></pre>';
+        }
+        return ('<div class="http-status">' +
+            '<span class="http-code ' + httpStatusClass(r.status) + '">' + r.status + '</span>' +
+            '<span class="http-statustext">' + escText(r.statusText) + '</span>' +
+            '<span class="http-time">' + ms + ' ms</span></div>' +
+            '<details class="http-headers"><summary>ヘッダー（' + count + '）</summary><table>' + rows + '</table></details>' +
+            body);
+    }
+    slides.forEach((s) => {
+        s.querySelectorAll('.http').forEach((box) => {
+            const btn = box.querySelector('.http-send');
+            const resEl = box.querySelector('.http-res');
+            if (!btn || !resEl)
+                return;
+            const baked = resEl.innerHTML; // ビルド時スナップショット
+            const method = box.dataset.method || 'GET';
+            const url = box.dataset.url || '';
+            btn.addEventListener('click', async () => {
+                if (!url)
+                    return;
+                const label = btn.textContent;
+                btn.disabled = true;
+                btn.textContent = '送信中…';
+                const t0 = performance.now();
+                try {
+                    const r = await fetch(url, { method });
+                    const text = await r.text();
+                    resEl.dataset.state = 'ok';
+                    resEl.innerHTML = httpResultHtml(r, text, Math.round(performance.now() - t0));
+                }
+                catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    resEl.dataset.state = 'error';
+                    resEl.innerHTML =
+                        '<div class="http-status"><span class="http-errmsg">✗ ' + escText(msg) + '</span></div>' +
+                            '<p class="http-msg">ブラウザからは CORS で取得できないことがあります。ビルド時のスナップショットを表示します。</p>' +
+                            baked;
+                }
+                finally {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                }
+            });
+        });
+    });
+    const start = parseInt(location.hash.slice(1), 10);
+    if (start)
+        idx = clamp(start - 1);
+    render();
+    if (serveCfg) {
+        const hint = $('hint');
+        if (hint)
+            hint.textContent += ' ・ r リモコン';
+        initServe();
+    }
+    // ---------- 発表者ビュー本体（別ウィンドウで動く） ----------
+    function presenterMode() {
+        document.body.classList.add('presenter');
+        const root = $('presenter');
+        const left = div('pv-left');
+        const right = div('pv-right');
+        root.appendChild(left);
+        root.appendChild(right);
+        const makeSlot = (labelText) => {
+            const slot = div('pv-slot');
+            const label = div('pv-label');
+            label.textContent = labelText;
+            const frame = div('pv-frame');
+            const scale = div('pv-scale');
+            frame.appendChild(scale);
+            slot.appendChild(label);
+            slot.appendChild(frame);
+            left.appendChild(slot);
+            return { label, frame, scale };
+        };
+        const cur = makeSlot('現在');
+        const nxt = makeSlot('次へ');
+        const clock = div('pv-clock');
+        const elapsedEl = div('pv-elapsed');
+        const wallEl = div('pv-wall');
+        clock.appendChild(elapsedEl);
+        clock.appendChild(wallEl);
+        const controls = div('pv-controls');
+        const prevBtn = document.createElement('button');
+        prevBtn.textContent = '◀';
+        const nextBtn = document.createElement('button');
+        nextBtn.textContent = '▶';
+        controls.appendChild(prevBtn);
+        controls.appendChild(nextBtn);
+        const notesEl = div('pv-notes');
+        right.appendChild(clock);
+        right.appendChild(controls);
+        right.appendChild(notesEl);
+        // serve のときはリモコン用 QR を手元に出す
+        if (serveCfg) {
+            const qr = div('');
+            qr.style.cssText = 'display:flex;align-items:center;gap:12px;margin-top:4px';
+            const img = div('');
+            img.style.cssText = 'background:#fff;padding:8px;border-radius:8px;width:120px;flex:none';
+            img.innerHTML = serveCfg.qr;
+            const s = img.querySelector('svg');
+            if (s)
+                s.setAttribute('style', 'width:100%;height:auto;display:block');
+            const cap = div('');
+            cap.style.cssText = 'font-size:.8rem;color:#9a9aa0;word-break:break-all';
+            cap.textContent = 'スマホで読み取るとリモコン: ' + serveCfg.remoteUrl;
+            qr.appendChild(img);
+            qr.appendChild(cap);
+            right.appendChild(qr);
+        }
+        let curIdx = 0;
+        let total = slides.length;
+        let startedAt = null;
+        // 発表者ノートは <script id="notes"> の JSON から読む（スライド本体には無い）
+        let notesData = [];
+        try {
+            const el = document.getElementById('notes');
+            if (el && el.textContent)
+                notesData = JSON.parse(el.textContent);
+        }
+        catch { }
+        function fitPreview(frame, scale) {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const fw = frame.clientWidth;
+            const k = fw / w;
+            frame.style.height = fw * (h / w) + 'px';
+            scale.style.width = w + 'px';
+            scale.style.height = h + 'px';
+            scale.style.transform = 'scale(' + k + ')';
+        }
+        function setPreview(frame, scale, i) {
+            scale.textContent = '';
+            const s = slides[i];
+            if (s)
+                scale.appendChild(s.cloneNode(true));
+            fitPreview(frame, scale);
+        }
+        function draw() {
+            cur.label.textContent = '現在  ' + (curIdx + 1) + ' / ' + total;
+            setPreview(cur.frame, cur.scale, curIdx);
+            const hasNext = curIdx + 1 < total;
+            nxt.label.textContent = hasNext ? '次へ  ' + (curIdx + 2) + ' / ' + total : 'おわり';
+            setPreview(nxt.frame, nxt.scale, hasNext ? curIdx + 1 : -1);
+            const note = notesData[curIdx];
+            notesEl.innerHTML = note ? note : '<p class="pv-empty">（ノートなし）</p>';
+        }
+        function tick() {
+            elapsedEl.textContent = startedAt == null ? '0:00' : fmt(Date.now() - startedAt);
+            wallEl.textContent = new Date().toLocaleTimeString();
+        }
+        const send = (n) => {
+            if (window.opener)
+                window.opener.postMessage({ ippon: 'go', n }, '*');
+        };
+        prevBtn.addEventListener('click', () => send(curIdx - 1));
+        nextBtn.addEventListener('click', () => send(curIdx + 1));
+        window.addEventListener('message', (e) => {
+            const m = e.data;
+            if (!m || m.ippon !== 'state')
+                return;
+            if (typeof m.idx === 'number')
+                curIdx = m.idx;
+            if (typeof m.total === 'number')
+                total = m.total;
+            startedAt = m.startedAt ?? null;
+            draw();
+            tick();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey)
+                return;
+            switch (e.key) {
+                case 'ArrowRight':
+                case 'PageDown':
+                case ' ':
+                    e.preventDefault();
+                    send(curIdx + 1);
+                    break;
+                case 'ArrowLeft':
+                case 'PageUp':
+                    e.preventDefault();
+                    send(curIdx - 1);
+                    break;
+                case 'Home':
+                    send(0);
+                    break;
+                case 'End':
+                    send(total - 1);
+                    break;
+                case 'p':
+                case 'Escape':
+                    window.close();
+                    break;
+            }
+        });
+        window.addEventListener('resize', () => {
+            fitPreview(cur.frame, cur.scale);
+            fitPreview(nxt.frame, nxt.scale);
+        });
+        window.setInterval(tick, 500);
+        // 本番ウィンドウに現在の状態を要求する
+        if (window.opener)
+            window.opener.postMessage({ ippon: 'hello' }, '*');
+        draw();
+        tick();
+    }
+})();
+</script>
+</body>
+</html>
