@@ -512,6 +512,8 @@
         .slide.ending {
           display: grid;
           grid-template-rows: 10% 65% 25%;
+          grid-template-columns: minmax(0, 1fr);
+          justify-content: stretch;
           inset: auto;
           border: var(--frame-width) solid var(--color-wood);
           print-color-adjust: exact;
@@ -519,10 +521,14 @@
         }
         .slide.ending {
           grid-template-rows: 1fr auto auto 1fr;
+          justify-items: center;
           border-color: var(--color-night);
         }
         .slide.credits {
           grid-template-rows: auto 1fr;
+          justify-items: stretch;
+          align-content: center;
+          padding: 48px 72px;
         }
       }
     </style>
