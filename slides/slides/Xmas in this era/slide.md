@@ -74,7 +74,7 @@ tanahiro2010、Hirohisa Tanakaです。高校生で、ソフトウェアエン�
 
 ## バンジー
 
-[![バンジーの動画](img/bungee.png)](https://x.com/tanahiro2010)
+[![バンジージャンプ](img/image.png)](https://x.com/tanahiro2010/status/2136056818908758034)
 
 ::note::
 
